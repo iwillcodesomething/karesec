@@ -1,0 +1,30 @@
+name: Verify local prototype
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+      - run: pip install -e '.[test]'
+      - run: python -m playwright install --with-deps chromium
+      - run: python scripts/verify.py
+        env:
+          KARESEC_REPORT: verification.json
+          KARESEC_BROWSER_TEST: "1"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: verification-${{ github.sha }}
+          path: verification.json
+          if-no-files-found: error
+      - run: pip wheel --no-deps . -w dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: karesec-wheel-${{ github.sha }}
+          path: dist/*.whl
