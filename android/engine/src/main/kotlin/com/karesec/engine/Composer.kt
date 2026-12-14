@@ -49,19 +49,21 @@ object Composer {
     const val NOISE_ABS = 5.0
     /** Aynı seriden daha net bir kare varsa ve bu kare onun bu oranının altındaysa bulanık sayılır. */
     const val BLUR_REL = 0.45
+    /** Yönlü netlik turun ortancasının bu oranının altındaysa (seri eşi olmasa da) bulanık sayılır. */
+    const val BLUR_POOL = 0.30
 
     /**
      * Ölçülebilir kusurlar (ayrıntı görüntüsünden). Bunlar teknik ölçümdür; "kötü fotoğraf" hükmü değildir.
      * Gece karesi gibi bilerek karanlık çekimler yalnız aşırı uçta işaretlenir; seri içinde ise
      * aynı karenin daha iyi pozlanmış eşi varken işaretlenir.
      */
-    fun defects(x: Item, mates: List<Item>, poolNoise: Double): List<String> {
+    fun defects(x: Item, mates: List<Item>, poolNoise: Double, poolSharpMin: Double = 0.0): List<String> {
         val d = x.detail ?: return emptyList()
         val out = ArrayList<String>()
         if (d.noise > maxOf(NOISE_ABS, NOISE_REL * poolNoise)) out.add("gürültülü")
         val others = mates.filter { it.id != x.id && it.detail != null }.map { it.detail!! }
         val bestSharp = others.maxOfOrNull { it.sharpSmooth } ?: 0.0
-        if (bestSharp > 0 && d.sharpSmooth < BLUR_REL * bestSharp) out.add("bulanık")
+        if ((bestSharp > 0 && d.sharpSmooth < BLUR_REL * bestSharp) || d.sharpMin < BLUR_POOL * poolSharpMin) out.add("bulanık")
         val brighter = others.maxOfOrNull { it.brightness } ?: 0.0
         if (d.brightness < 0.12 || (d.brightness < 0.55 * brighter && d.shadows > 0.15)) out.add("karanlık")
         val clipped = others.minOfOrNull { it.highlights } ?: 1.0
@@ -73,12 +75,13 @@ object Composer {
         val pool = items.filter { it.detail != null && it.preview != null }
         if (pool.isEmpty()) return emptyList()
         val d = pool.map { it.detail!! }
-        val sharp = pct(d.map { it.sharpSmooth })
+        val sharp = pct(d.map { kotlin.math.sqrt(it.sharpSmooth * it.sharpMin) })
         val exposure = pct(d.map { 1 - min(1.0, it.highlights * 4 + it.shadows * 3) - abs(it.brightness - 0.5) * 0.6 })
         val rng = pct(d.map { it.range })
         val color = pct(d.map { it.colorfulness })
         val fit = d.map { v -> val c = v.crops.getValue("4:5"); c.detailKept * (if (c.facesInside) 1.0 else 0.6) }
         val poolNoise = ImageOps.percentile(d.map { it.noise }, 50.0)
+        val poolSharpMin = ImageOps.percentile(d.map { it.sharpMin }, 50.0)
         val dups = Grouping.duplicateGroups(pool)
         val byDup = pool.groupBy { dups.getValue(it.id) }
         var taste: FloatArray? = null
@@ -88,7 +91,7 @@ object Composer {
             taste = ImageOps.l2normalize(sum)
         }
         val out = pool.mapIndexed { i, x ->
-            val flaws = defects(x, byDup.getValue(dups.getValue(x.id)), poolNoise)
+            val flaws = defects(x, byDup.getValue(dups.getValue(x.id)), poolNoise, poolSharpMin)
             val q = 0.40 * sharp[i] + 0.25 * exposure[i] + 0.10 * rng[i] + 0.10 * color[i] + 0.15 * fit[i] - 0.35 * flaws.size
             val hint = x.preview!!.screenHint || x.preview!!.docHint
             var pref = 0.0

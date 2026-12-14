@@ -76,6 +76,8 @@ data class Detail(
     val sharpness: Double,
     /** Hafif yumuşatılmış görüntüde netlik (gürültüden az etkilenir). */
     val sharpSmooth: Double = 0.0,
+    /** En zayıf yöndeki netlik (hareket bulanıklığını yakalar). */
+    val sharpMin: Double = 0.0,
     /** Gürültü tahmini (gri seviye standart sapması, analiz boyutunda). */
     val noise: Double = 0.0,
     val brightness: Double,

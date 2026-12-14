@@ -128,6 +128,19 @@ Kalan sorun: bulanık kareler, temiz eşleriyle aynı tekrar grubuna düşmediğ
 
 Zayıf kare sızması biraz arttı: setler artık daha çok farklı sahneden kuruluyor ve serisi olmayan (tek) bulanık kareler eşle karşılaştırılamıyor. Sıradaki adım bu.
 
+**3. Yönlü netlik.** Her karoda dört yöndeki ikinci türev enerjisinin en küçüğü ölçülüyor (hareket bulanıklığı tek yönü siler). Turun ortancasının %30'unun altı, serisi olmasa da bulanık sayılır. Netlik sırası artık iki ölçünün geometrik ortalaması.
+
+| Ölçüm | v2 | v3 |
+|---|---:|---:|
+| Zayıf kare sızması | 0,113 | 0,001 |
+| Kapak temiz | 0,958 | 1,000 |
+| Temiz gönderi oranı | 0,385 | 0,542 |
+| Karışık dump temiz | 0,417 | 0,958 |
+| Karusel oranı | 0,778 | 0,667 |
+| Olay tutarlılığı | 0,761 | 0,754 |
+
+Otomatik ve Gezi tarzlarında temiz gönderi hâlâ düşük (0,08 / 0,13): öneriler aynı takvim gününde çekilmiş ilgisiz kareleri olaya katıyor (tutarlılık 0,75) ve gezi birleştirmesi neredeyse bütün ayları tek "gezi" yapıyor (kesinlik 0,21).
+
 ## Canlı deneme protokolü (ilk kullanıcı)
 
 [STATUS.md](STATUS.md) içindeki adımlar. İlk deneme sonucu bu dosyaya, tarihiyle ve “tek kullanıcı, tek arşiv” notuyla eklenecek; genelleme yapılmayacak.

@@ -134,6 +134,34 @@ object Analyzer {
     }
 
     /**
+     * Yönlü netlik: her karoda yatay, dikey ve iki çapraz ikinci türevin enerjisinden EN KÜÇÜĞÜ,
+     * sonra karoların 85. yüzdeliği. Hareket bulanıklığı tek yöndeki ayrıntıyı bütün karede
+     * siler; doğal sahnede dokulu karolar her yönde ayrıntı taşır.
+     */
+    fun directionalSharpness(g: FloatArray, w: Int, h: Int, n: Int = 4): Double {
+        val tiles = ArrayList<Double>(n * n)
+        val acc = DoubleArray(4)
+        for (i in 0 until n) for (j in 0 until n) {
+            val y0 = max(1, i * h / n); val y1 = min(h - 1, (i + 1) * h / n)
+            val x0 = max(1, j * w / n); val x1 = min(w - 1, (j + 1) * w / n)
+            if (y1 <= y0 || x1 <= x0) continue
+            acc.fill(0.0)
+            for (y in y0 until y1) for (x in x0 until x1) {
+                val o = y * w + x
+                val c = 2 * g[o]
+                val a = g[o - 1] - c + g[o + 1]
+                val b = g[o - w] - c + g[o + w]
+                val d1 = g[o - w - 1] - c + g[o + w + 1]
+                val d2 = g[o - w + 1] - c + g[o + w - 1]
+                acc[0] += (a * a).toDouble(); acc[1] += (b * b).toDouble()
+                acc[2] += (d1 * d1) / 4.0; acc[3] += (d2 * d2) / 4.0
+            }
+            tiles.add(acc.min() / ((y1 - y0) * (x1 - x0)))
+        }
+        return ImageOps.percentile(tiles, 85.0)
+    }
+
+    /**
      * Gürültü (8 bitlik gri seviyede standart sapma). Immerkær (1996) hızlı tahmini: Laplace
      * farkı çekirdeği karo başına; kenarlar sapma yaratmasın diye karoların alt %20'si alınır.
      */
@@ -179,6 +207,7 @@ object Analyzer {
         val sTiles = tileVariances(smooth, w, h, 4)
         val sharpSmooth = ImageOps.percentile(sTiles, 85.0)
         val noise = noiseSigma(gray, w, h)
+        val sharpMin = directionalSharpness(ImageOps.gaussian5(gray, w, h), w, h)
         val kept = faces.filter { it.w * it.h >= 0.0015 * w * h }
         val faceRatio = kept.maxOfOrNull { it.w * it.h / (w.toDouble() * h) } ?: 0.0
         val scale = if (faceRatio >= 0.05) "yakın" else if (faceRatio >= 0.008) "orta" else "geniş"
@@ -232,6 +261,7 @@ object Analyzer {
             width = w, height = h, aspect = w.toDouble() / h,
             sharpness = sharp,
             sharpSmooth = sharpSmooth,
+            sharpMin = sharpMin,
             noise = noise,
             brightness = ImageOps.mean(gray) / 255,
             highlights = hi / n,
