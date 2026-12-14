@@ -7,8 +7,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-14]  # macos-14 = Apple Silicon (M serisi)
+        include:
+          - os: ubuntu-latest
+            optional: false
+          - os: macos-latest  # Apple Silicon (M serisi); hesapta macOS çalıştırıcısı yoksa iş atlanmaz ama engellemez
+            optional: true
     runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.optional }}
     env:
       KARESEC_MODEL_HOME: ${{ github.workspace }}/.ci-models
     steps:
@@ -37,7 +42,9 @@ jobs:
           KARESEC_BROWSER_TEST: "1"
       - uses: actions/upload-artifact@v4
         if: always()
+        continue-on-error: true  # depolama kotası dolarsa doğrulama sonucu bozulmaz; özet iş günlüğünde
         with:
+          retention-days: 14
           name: verification-${{ matrix.os }}-${{ github.sha }}
           path: verification-${{ matrix.os }}.json
           if-no-files-found: error
@@ -45,6 +52,8 @@ jobs:
         run: pip wheel --no-deps . -w dist
       - if: runner.os == 'Linux'
         uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
+          retention-days: 14
           name: karesec-wheel-${{ github.sha }}
           path: dist/*.whl

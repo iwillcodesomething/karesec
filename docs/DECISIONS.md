@@ -57,7 +57,7 @@ Kod lisansı ile ağırlık lisansı ayrı denetlendi. Ağırlıklar repoya konm
 | MobileNetV2 | 13,3 MB | ~52 ms | ~8–12 ms | ~47–55 MB |
 | YuNet | 0,2 MB | ~75 ms | ~15–24 ms | — |
 
-Deneme klasöründe (61 sentetik kare, 40 ayrıntı) bir tam tur modellerle ~12 sn, modelsiz ~10 sn sürdü; ilk öneri ~3 sn'de geldi. Bu sayılar Google Fotoğraflar ağ gecikmesini içermez. Mac'te `karesec bench` ile ölçülebilir; CI macOS işi de her commit'te `bench` çıktısını kaydeder.
+Deneme klasöründe (61 sentetik kare, 40 ayrıntı) bir tam tur modellerle ~12 sn, modelsiz ~10 sn sürdü; ilk öneri ~3 sn'de geldi. Bu sayılar Google Fotoğraflar ağ gecikmesini içermez. Mac'te `karesec bench` ile ölçülebilir; CI macOS işi (çalıştırıcı varsa) her commit'te `bench` çıktısını kaydeder.
 
 ## 8. Dışa aktarma
 Sıralı JPEG (kalite 95), EXIF/konum yok, büyütme yok, `siralama.json` ile sıra ve kırpma. Kaynak, Google Fotoğraflar sayfasında görülen en büyük görüntüdür; özgün dosya çözünürlüğü garanti edilmez. Instagram'a otomatik paylaşım yapılmaz.

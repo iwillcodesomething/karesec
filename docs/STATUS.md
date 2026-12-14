@@ -29,7 +29,7 @@
 | Ayrıntılı görüntü | Fotoğraf sayfasındaki en büyük (≥800 px) görsel kullanılır; özgün dosya çözünürlüğü garanti edilmez. URL parametresi değiştirilmez. |
 | “Ben” kaynağı | Kullanıcının açtığı kişi sayfasının adresi saklanır; o sayfanın kaydırılarak örneklenmesi doğrulanmadı. |
 | Giriş/CAPTCHA algılama | Metin ve adres kalıplarıyla; canlı ekranlarda sınanmadı. |
-| macOS'ta çalışma | CI'da macOS 14 (Apple Silicon) üzerinde testler ve gerçek tarayıcıyla arayüz denemesi koşar; Ekrem'in kendi Mac'inde kurulum denenmedi. |
+| macOS'ta çalışma | CI'da macOS (Apple Silicon) üzerinde testler ve gerçek tarayıcıyla arayüz denemesi koşar; Ekrem'in kendi Mac'inde kurulum denenmedi. |
 
 ## Kullanıcı ölçümleri
 

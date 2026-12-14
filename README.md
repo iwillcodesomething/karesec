@@ -76,7 +76,7 @@ python scripts/privacy_check.py
 python scripts/verify.py      # aynı commit için doğrulama raporu (JSON)
 ```
 
-CI (GitHub Actions) her değişiklikte Ubuntu ve macOS 14 (Apple Silicon) üzerinde testleri, gerçek modellerle çıkarım testini, Chromium ile uçtan uca arayüz denemesini (deneme klasörüyle) ve gizlilik denetimini çalıştırır.
+CI (GitHub Actions) her değişiklikte Ubuntu ve macOS (Apple Silicon) üzerinde testleri, gerçek modellerle çıkarım testini, Chromium ile uçtan uca arayüz denemesini (deneme klasörüyle) ve gizlilik denetimini çalıştırır.
 
 ## Belgeler
 

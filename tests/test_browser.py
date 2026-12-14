@@ -39,7 +39,8 @@ def test_browser_demo_flow_mobile(tmp_path, library):
             expect(page.get_by_text("Deneme modu")).to_be_visible()
             assert not page.evaluate("document.documentElement.scrollWidth > innerWidth")
             page.get_by_role("button", name="Bana gönderi bul").click()
-            page.get_by_text("Adaylar bulunuyor").wait_for()
+            page.locator("#progress").wait_for()
+            expect(page.locator(".steps li").first).to_have_text("Adaylar bulunuyor")
             page.get_by_role("heading", name="Öneri 1", exact=False).wait_for(timeout=90000)
             page.get_by_role("button", name="Aramaya devam et").wait_for(timeout=90000)
             with page.expect_download() as dl:
