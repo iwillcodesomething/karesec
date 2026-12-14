@@ -205,7 +205,7 @@ private fun DriverCard(vm: KareViewModel) {
             } else {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Yalnız Wi-Fi'de tara", Modifier.weight(1f))
-                    Switch(checked = vm.wifiOnly, onCheckedChange = vm::setWifiOnly)
+                    Switch(checked = vm.wifiOnly, onCheckedChange = vm::changeWifiOnly)
                 }
                 Text("Taranmış kare: ${vm.screenCount}", style = MaterialTheme.typography.labelLarge)
                 vm.scanText?.let { Text(it, style = MaterialTheme.typography.bodySmall) }

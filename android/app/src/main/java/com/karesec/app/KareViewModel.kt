@@ -162,7 +162,7 @@ class KareViewModel(app: Application) : AndroidViewModel(app) {
         driverOn = PhotosDriver.enabled(ctx)
     }
 
-    fun setWifiOnly(v: Boolean) { wifiOnly = v; ui.edit().putBoolean("wifiOnly", v).apply() }
+    fun changeWifiOnly(v: Boolean) { wifiOnly = v; ui.edit().putBoolean("wifiOnly", v).apply() }
 
     private fun metered(): Boolean =
         ctx.getSystemService(android.net.ConnectivityManager::class.java)?.isActiveNetworkMetered ?: true
