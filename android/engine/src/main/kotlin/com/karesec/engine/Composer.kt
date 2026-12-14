@@ -5,6 +5,7 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlin.math.sqrt
 
 /** Bir adayın bu turdaki göreli ölçümleri. */
 data class Scored(
@@ -216,8 +217,18 @@ object Composer {
                     avail = avail.filter { it.scene !in usedScenes || it.item.pinned }
                     if (avail.isEmpty()) break
                 }
-                val strong = avail.filter { !it.weak || it.item.pinned }
+                var strong = avail.filter { !it.weak || it.item.pinned }
                 if (strong.isEmpty()) break
+                // Renk/ışık ailesi: olayın ortanca tonundan çok uzak kare (aynı saatlerde çekilmiş ilgisiz
+                // bir kare olabilir) sete alınmaz. Ölçü olayın kendi yayılımına göre; karışık ışıklı
+                // olaylarda gevşer. Dump bilerek çeşitli olduğu için uygulanmaz.
+                val center = toneCenter(strong)
+                val spread = ImageOps.percentile(strong.map { toneDist(tone(it), center) }, 50.0)
+                if (style != Style.DUMP && strong.size >= MIN_CAROUSEL) {
+                    val limit = maxOf(TONE_OUTLIER * spread, TONE_FLOOR)
+                    val kept = strong.filter { it.item.pinned || toneDist(tone(it), center) <= limit }
+                    if (kept.isNotEmpty()) strong = kept
+                }
                 val cover = strong.maxWith(compareBy<Scored> { it.item.pinned }.thenBy { it.score + 0.3 * it.fit })
                 var chosen = arrayListOf(cover)
                 if (style != Style.SINGLE) {
@@ -233,7 +244,8 @@ object Composer {
                             val sim = chosen.maxOf { Grouping.similarity(x.item, it.item) }
                             if (sim > 0.93 && !x.item.pinned) continue
                             val novelty = if (chosen.all { x.d.scale != it.d.scale }) 0.15 else 0.0
-                            val harmony = 0.1 * max(0.0, 1 - Grouping.layoutDist(x.d.layout, cover.d.layout) * sqrt48 * 2)
+                            val harmony = if (style == Style.DUMP) 0.1 * max(0.0, 1 - Grouping.layoutDist(x.d.layout, cover.d.layout) * sqrt48 * 2)
+                                else 0.15 * max(0.0, 1 - toneDist(tone(x), toneCenter(chosen)) / maxOf(3 * spread, TONE_FLOOR))
                             val gain = x.score - (if (style == Style.DUMP) 0.25 else 0.45) * sim + novelty + harmony -
                                 (if (style == Style.DUMP) 0.25 else 0.12) * repeat + (if (x.item.pinned) 10.0 else 0.0)
                             if (gain > bestGain) { best = x; bestGain = gain }
@@ -266,8 +278,27 @@ object Composer {
         return posts
     }
 
+    /** Ton aykırılığı: olayın ortanca uzaklığının bu katı (alt sınır TONE_FLOOR). */
+    const val TONE_OUTLIER = 3.0
+    const val TONE_FLOOR = 0.06
+
+    /** Karenin genel tonu: 4x4 renk düzeninin ortalama L, a, b değeri (0..1). */
+    fun tone(x: Scored): DoubleArray {
+        val l = x.d.layout
+        val out = DoubleArray(3)
+        for (i in 0 until 16) for (c in 0 until 3) out[c] += l[i * 3 + c] / 16.0
+        return out
+    }
+
+    fun toneCenter(xs: List<Scored>): DoubleArray {
+        val ts = xs.map { tone(it) }
+        return DoubleArray(3) { c -> ImageOps.percentile(ts.map { it[c] }, 50.0) }
+    }
+
+    fun toneDist(a: DoubleArray, b: DoubleArray): Double = sqrt((0 until 3).sumOf { (a[it] - b[it]) * (a[it] - b[it]) })
+
     // Python'da renk düzeni farkı norm olarak (kökten bölmeden) kullanılıyordu; layoutDist kökten bölüyor.
-    private val sqrt48 = kotlin.math.sqrt(48.0)
+    private val sqrt48 = sqrt(48.0)
 
     /** Bir karenin yerine aynı olaydan, setteki diğer karelere benzemeyen en iyi adayı seçer. */
     fun replacement(

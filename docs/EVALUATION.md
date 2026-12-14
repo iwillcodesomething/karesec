@@ -158,6 +158,18 @@ Otomatik ve Gezi tarzlarında temiz gönderi hâlâ düşük (0,08 / 0,13): öne
 | Ekran görüntüsü/belge sızması | 0 | 0 | 0 |
 | Arama süresi (JVM) | 3,3 sn | 3,3 sn | 3,7 sn |
 
+**6. Ton uyumu.** Kalan hataların çoğu, olayın saatleri içinde çekilmiş ilgisiz tek bir karenin sete girmesiydi. Her karenin genel tonu (renk düzeninin ortalama L, a, b) ölçülür; olayın ortanca tonundan, olayın kendi yayılımının 3 katından (en az 0,06) uzak kare sete alınmaz, kalanlar için uyum ödülü tona göre verilir. Karışık ışıklı olaylarda yayılım büyüdüğü için sınır kendiliğinden gevşer. Dump tarzında uygulanmaz.
+
+| Ölçüm | v5 | v6 |
+|---|---:|---:|
+| Temiz gönderi oranı | 0,698 | 0,802 |
+| Otomatik / Gezi temiz | 0,458 / 0,333 | 0,708 / 0,500 |
+| Olay tutarlılığı | 0,888 | 0,933 |
+| Zayıf kare sızması | 0,004 | 0,000 |
+| Karusel oranı | 0,903 | 0,861 |
+
+Gezi tarzındaki hataların çoğu üçüncü önerinin tek kare olması: iki gezi bulunduktan sonra 4 güçlü kareli üçüncü bir olay kalmıyor.
+
 ## Canlı deneme protokolü (ilk kullanıcı)
 
 [STATUS.md](STATUS.md) içindeki adımlar. İlk deneme sonucu bu dosyaya, tarihiyle ve “tek kullanıcı, tek arşiv” notuyla eklenecek; genelleme yapılmayacak.
