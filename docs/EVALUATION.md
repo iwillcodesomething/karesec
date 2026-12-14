@@ -8,7 +8,7 @@ Kalite puanı paylaşılabilirliğin kanıtı değildir. Aşağıdaki kullanıc�
 
 | Ölçüm | Nasıl toplanır | Sonuç |
 |---|---|---|
-| İlk öneriye kadar geçen süre | Uygulama ölçer (`karesec report`) | bekliyor |
+| İlk öneriye kadar geçen süre | Uygulama ölçer (Android: Ayarlar > Yerel ölçümler; Mac: `karesec report`) | bekliyor |
 | Kabul edilen gönderi oranı | “Bunu sevdim” / gösterilen öneri | bekliyor |
 | Kabule kadar tur sayısı | Uygulama ölçer | bekliyor |
 | Kabul edilen gönderide değiştirilen fotoğraf sayısı | Uygulama ölçer | bekliyor |
@@ -17,7 +17,7 @@ Kalite puanı paylaşılabilirliğin kanıtı değildir. Aşağıdaki kullanıc�
 | Önerilerin birbirinden farklı bulunması | Kullanıcıya sorulur | bekliyor |
 | Rastgele seçime karşı tercih | Aynı turdan rastgele kurulmuş setle kör karşılaştırma | bekliyor |
 
-`karesec report` yalnız sayılar üretir; fotoğraf, bağlantı veya isim içermez. Kullanıcı isterse bu çıktıyı paylaşır.
+Android uygulamasının ölçüm metni ve `karesec report` yalnız sayılar üretir; fotoğraf, bağlantı veya isim içermez. Kullanıcı isterse bu çıktıyı paylaşır.
 
 ## Otomatik doğrulama (her commit, CI)
 
@@ -35,6 +35,12 @@ Bunlar yazılımın doğru çalıştığını gösterir; önerilerin beğenilece
 - API güvenliği (Host, Origin, belirteç) ve gerçek tarayıcıyla uçtan uca arayüz akışı (deneme klasörüyle)
 
 Doğrulama raporu `scripts/verify.py` ile üretilir ve CI'da `verification-<işletim sistemi>-<commit>` adıyla saklanır.
+
+## Android otomatik doğrulama (CI)
+
+- `android/engine` testleri (25): bütçe, derinlik yayılımı, eski tarih, tarih aralığı, ekran görüntüsü atlama, ayrık öneriler, 4–8 kare, tekrar olmaması, devam turu ve önbellek kullanımı, durdurma, boş galeri, değiştirme, sabitleme, beğenilen önerinin korunması, "Bu benim" gerekçesinin dürüstlüğü, ölçümlerde "bekliyor".
+- APK denetimi: INTERNET izni yok, üç model ve OpenCV kütüphanesi APK içinde.
+- Telefonda çalışma bunlarla gösterilmez; canlı deneme bekliyor.
 
 ## Canlı deneme protokolü (ilk kullanıcı)
 

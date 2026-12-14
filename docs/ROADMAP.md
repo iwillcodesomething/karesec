@@ -21,8 +21,14 @@
 - “Başka tarz dene” için daha belirgin stil profilleri
 - Rastgele sete karşı kör karşılaştırmalı küçük kullanıcı değerlendirmesi
 
-## Aşama 4 — Android
-- Aynı motorun Android APK olarak paketlenmesi veya telefondan yerel ağ yerine cihaz üzerinde çalışan sürüm
-- Telefon galerisi ve Google Fotoğraflar erişiminin Android tarafında yeniden değerlendirilmesi
+## Aşama 4 — Android (ana hedef, 0.3)
+- [x] Motorun Kotlin'e aktarılması (aynı bütçe, eşik ve ağırlıklar), 25 motor testi
+- [x] Telefondaki galeriyi okuyan, internet izni olmayan Compose uygulaması; yerel modeller APK içinde
+- [x] GitHub Actions'ta APK ve sabit bağlantılı Release
+- [ ] **S25+ üzerinde ilk canlı deneme** (bkz. STATUS.md)
+- [ ] Kalıcı imza anahtarı için depo sırrı (sahibi ekler)
+- [ ] Google Photos Picker API: yalnız bulutta duran kareler için **isteğe bağlı** ek kaynak (ana akış değil; internet izni ve kullanıcının açık onayı gerekir)
+- [ ] Galaxy'de favoriler alanının doğrulanması, arama süresi ve pil ölçümü
+- [ ] Konu araması (ör. "deniz"): yalnız yerel ve ölçülebilir bir yöntem bulunursa
 
 Her aşamada değişmez şartlar geçerlidir: uzak yapay zekâ yok, kaynak fotoğraflara dokunmak yok, otomatik paylaşım yok, kanıtlanamayan iddia yok.

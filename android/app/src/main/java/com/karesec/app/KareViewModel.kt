@@ -1,0 +1,351 @@
+package com.karesec.app
+
+import android.Manifest
+import android.app.Application
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.karesec.engine.Editor
+import com.karesec.engine.Item
+import com.karesec.engine.Metrics
+import com.karesec.engine.NoVision
+import com.karesec.engine.Post
+import com.karesec.engine.Prefs
+import com.karesec.engine.Request
+import com.karesec.engine.Search
+import com.karesec.engine.Session
+import com.karesec.engine.Style
+import com.karesec.engine.Vision
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.time.LocalDate
+import java.util.concurrent.atomic.AtomicBoolean
+
+enum class Access { FULL, PARTIAL, NONE }
+
+/** Arayüze verilen değişmez görüntü: yalnız önerilerdeki kareler kopyalanır. */
+data class Snapshot(
+    val posts: List<Post> = emptyList(),
+    val items: Map<Long, Item> = emptyMap(),
+    val status: String = "new",
+    val phase: String = "",
+    val previews: Int = 0,
+    val details: Int = 0,
+    val budgetPreviews: Int = 0,
+    val budgetDetails: Int = 0,
+    val reused: Int = 0,
+    val libraryCount: Int = 0,
+    val eligibleCount: Int = 0,
+    val request: Request = Request(),
+) {
+    val running get() = status == "running"
+
+    companion object {
+        fun of(s: Session): Snapshot {
+            val ids = s.posts.flatMap { it.ids }.toSet()
+            val items = ids.mapNotNull { id -> s.items[id]?.let { id to it.copy() } }.toMap()
+            return Snapshot(s.posts, items, s.status, s.phase, s.previews, s.details, s.budgetPreviews, s.budgetDetails,
+                s.reused, s.libraryCount, s.eligibleCount, s.request)
+        }
+    }
+}
+
+class KareViewModel(app: Application) : AndroidViewModel(app) {
+    private val ctx = app.applicationContext
+    private val store = JsonStore(ctx.filesDir)
+    private val db = AnalysisDb(ctx)
+    val library = MediaLibrary(ctx)
+    val exporter = Exporter(ctx, library)
+
+    private var vision: Vision = NoVision
+    private var session: Session? = null
+    private val cancel = AtomicBoolean(false)
+    private val shownPosts = HashSet<String>()
+
+    var access by mutableStateOf(Access.NONE); private set
+    var snap by mutableStateOf(Snapshot()); private set
+    var prefs by mutableStateOf(store.prefs()); private set
+    var metrics by mutableStateOf(store.metrics()); private set
+    var modelInfo by mutableStateOf("Modeller yükleniyor…"); private set
+    var ready by mutableStateOf(false); private set
+    var message by mutableStateOf<String?>(null)
+    var style by mutableStateOf(Style.AUTO)
+    var range by mutableStateOf<Pair<String?, String?>>(null to null)
+    var rangeLabel by mutableStateOf("Tümü")
+    var cacheCount by mutableStateOf(0L); private set
+
+    init {
+        refreshAccess()
+        viewModelScope.launch(Dispatchers.IO) {
+            vision = loadVision()
+            val restored = store.session()?.let { s ->
+                val st = if (s.status == "running") "cancelled" else s.status
+                for (x in s.items.values) if (x.emb == null) x.emb = db.get(x.id)?.emb
+                s.copy(status = st, phase = if (st == "cancelled") "Önceki arama yarıda kalmıştı; öneriler korundu" else s.phase)
+            }
+            val count = db.count()
+            withContext(Dispatchers.Main) {
+                session = restored
+                restored?.let { snap = Snapshot.of(it); shownPosts += it.posts.map { p -> p.id } }
+                cacheCount = count
+                ready = true
+            }
+        }
+    }
+
+    private fun loadVision(): Vision {
+        return try {
+            val ok = runCatching { org.opencv.android.OpenCVLoader.initLocal() }.getOrDefault(false)
+            if (!ok) System.loadLibrary("opencv_java4")
+            val dir = File(ctx.filesDir, "models").apply { mkdirs() }
+            fun model(name: String): File? {
+                val out = File(dir, name)
+                return try {
+                    ctx.assets.openFd("models/$name").use { fd ->
+                        if (!out.isFile || out.length() != fd.length) {
+                            fd.createInputStream().use { inp -> out.outputStream().use { inp.copyTo(it) } }
+                        }
+                    }
+                    out
+                } catch (e: Exception) {
+                    if (out.isFile) out else null
+                }
+            }
+            val v = CvVision(model("mnv2.onnx"), model("yunet.onnx"), model("sface.onnx"))
+            modelInfo = buildString {
+                append("Görüntü benzerliği (MobileNetV2): ").append(if (v.hasEmbed) "çalışıyor" else "yok").append('\n')
+                append("Yüz bulma (YuNet): ").append(if (v.hasFaces) "çalışıyor" else "yok").append('\n')
+                append("Yüz eşleştirme (SFace, yalnız \"Bu benim\" için): ").append(if (v.hasFaceId) "çalışıyor" else "yok").append('\n')
+                append("Hepsi bu telefonda çalışır; uygulamanın internet izni yoktur.")
+            }
+            v
+        } catch (e: Throwable) {
+            modelInfo = "Yerel modeller açılamadı (${e.javaClass.simpleName}). Öneriler yalnız kural tabanlı ölçümlerle yapılır; bu bir yapay zekâ sonucu değildir."
+            NoVision
+        }
+    }
+
+    fun refreshAccess() {
+        fun granted(p: String) = ContextCompat.checkSelfPermission(ctx, p) == PackageManager.PERMISSION_GRANTED
+        access = when {
+            Build.VERSION.SDK_INT >= 33 && granted(Manifest.permission.READ_MEDIA_IMAGES) -> Access.FULL
+            Build.VERSION.SDK_INT < 33 && granted(Manifest.permission.READ_EXTERNAL_STORAGE) -> Access.FULL
+            Build.VERSION.SDK_INT >= 34 && granted(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED) -> Access.PARTIAL
+            else -> Access.NONE
+        }
+    }
+
+    // ---------- Arama ----------
+
+    fun setRange(label: String, start: String?, end: String?) {
+        rangeLabel = label; range = start to end
+    }
+
+    fun rangeOptions(): List<Triple<String, String?, String?>> {
+        val today = LocalDate.now()
+        val list = mutableListOf<Triple<String, String?, String?>>(
+            Triple("Tümü", null, null),
+            Triple("Son 12 ay", today.minusYears(1).toString(), today.toString()),
+        )
+        for (y in today.year downTo today.year - 5) list += Triple(y.toString(), "$y-01-01", "$y-12-31")
+        return list
+    }
+
+    /** "Bana gönderi bul": yeni arama. */
+    fun find() {
+        val req = Request(style = style, start = range.first, end = range.second, seed = (System.currentTimeMillis() % 100000).toInt())
+        metrics = metrics.copy(searches = metrics.searches + 1).action()
+        start(req, base = null)
+    }
+
+    /** Yönlendirme düğmeleri: mevcut adaylar korunur, ek bütçe ile devam edilir. */
+    fun steer(kind: String) {
+        val s = session ?: return find()
+        val r = s.request
+        val req = when (kind) {
+            "older" -> r.copy(older = true, seed = r.seed + 1)
+            "me" -> r.copy(style = Style.ME, seed = r.seed + 1).also { style = Style.ME }
+            "style" -> {
+                val order = listOf(Style.AUTO, Style.DUMP, Style.TRIP, Style.SINGLE)
+                val next = order[(order.indexOf(r.style).coerceAtLeast(0) + 1) % order.size]
+                style = next
+                r.copy(style = next, older = false, seed = r.seed + 1, previews = 200, details = 20)
+            }
+            else -> r.copy(seed = r.seed + 1) // "Aramaya devam et"
+        }
+        if (kind == "me" && prefs.meRefs.isEmpty()) {
+            message = "Henüz \"Bu benim\" işareti yok; şimdilik yüz içeren kareler öne alınır. Bir karede kendini işaretlersen bu kişiyi arar."
+        }
+        metrics = metrics.action()
+        start(req, base = s)
+    }
+
+    private fun start(req: Request, base: Session?) {
+        if (snap.running) return
+        if (access == Access.NONE) { message = "Önce fotoğraflara erişim izni ver."; return }
+        cancel.set(false)
+        val p = prefs
+        val engine = Search(library, vision, db, p)
+        val beforeP = base?.previews ?: 0
+        val beforeD = base?.details ?: 0
+        snap = snap.copy(status = "running", phase = Search.PHASE_DISCOVER)
+        viewModelScope.launch(Dispatchers.Default) {
+            val result = engine.run(req, base, listener = { s ->
+                val sn = Snapshot.of(s) // arama iş parçacığında kopyalanır; eşzamanlı değişiklik olmaz
+                viewModelScope.launch(Dispatchers.Main) { if (sn.running || snap.running) snap = sn }
+            }, cancelled = { cancel.get() })
+            val count = db.count()
+            withContext(Dispatchers.Main) {
+                session = result
+                snap = Snapshot.of(result)
+                val newShown = result.posts.count { shownPosts.add(it.id) }
+                metrics = metrics.copy(
+                    rounds = metrics.rounds + 1,
+                    previews = metrics.previews + (result.previews - beforeP),
+                    details = metrics.details + (result.details - beforeD),
+                    postsShown = metrics.postsShown + newShown,
+                    firstResultMs = if (base == null && result.firstResultMs != null)
+                        metrics.firstResultMs + (result.firstResultMs!! - result.startedMs) else metrics.firstResultMs,
+                )
+                cacheCount = count
+                persist()
+            }
+        }
+    }
+
+    fun stop() = cancel.set(true)
+
+    private fun persist() {
+        val s = session
+        val m = metrics
+        val p = prefs
+        viewModelScope.launch(Dispatchers.IO) {
+            s?.let { store.saveSession(it) }
+            store.saveMetrics(m)
+            store.savePrefs(p)
+        }
+    }
+
+    // ---------- Düzenleme ----------
+
+    private fun edit(f: (Session) -> Session?) {
+        if (snap.running) { message = "Arama sürerken düzenleme yapılamaz; önce Durdur."; return }
+        val s = session ?: return
+        val n = f(s) ?: return
+        session = n
+        snap = Snapshot.of(n)
+        persist()
+    }
+
+    fun move(post: Int, pos: Int, delta: Int) { metrics = metrics.action(); edit { Editor.move(it, post, pos, delta) } }
+
+    fun setCrop(post: Int, crop: String) { metrics = metrics.action(); edit { Editor.setCrop(it, post, crop) } }
+
+    fun pin(id: Long) {
+        val wasPinned = session?.items?.get(id)?.pinned == true
+        metrics = metrics.copy(pinned = metrics.pinned + if (wasPinned) 0 else 1).action()
+        edit { Editor.togglePin(it, id) }
+    }
+
+    fun replace(post: Int, pos: Int) {
+        metrics = metrics.action()
+        edit { s ->
+            val meActive = prefs.meRefs.isNotEmpty() && vision.hasFaceId
+            Editor.replace(s, post, pos, prefs, meActive).also { r ->
+                if (r == null) message = "Bu olaydan uygun başka kare kalmadı. \"Aramaya devam et\" ile daha çok aday incelenir."
+                else metrics = metrics.copy(replaced = metrics.replaced + 1)
+            }
+        }
+    }
+
+    fun like(post: Int) {
+        val s = session ?: return
+        val p = s.posts.getOrNull(post) ?: return
+        if (p.liked) return
+        val embs = p.ids.mapNotNull { s.items[it]?.emb }
+        prefs = prefs.copy(liked = prefs.liked + p.ids, likedEmbs = (prefs.likedEmbs + embs).takeLast(24))
+        var m = metrics.copy(liked = metrics.liked + 1)
+        if (metrics.liked == 0) m = m.copy(actionsBeforeFirstLike = m.actionsBeforeFirstLike + m.pendingActions, pendingActions = 0)
+        metrics = m
+        edit { Editor.like(it, post) }
+        message = "Bu gönderi korunacak; sonraki öneriler benzer kareleri öne alır."
+    }
+
+    fun share(post: Int, launch: (Intent) -> Unit) = export(post) { p, items ->
+        val i = exporter.shareIntent(p, items)
+        withContext(Dispatchers.Main) {
+            launch(i)
+            metrics = metrics.copy(shared = metrics.shared + 1).action()
+            edit { Editor.markShared(it, post) }
+        }
+    }
+
+    fun save(post: Int) = export(post) { p, items ->
+        val n = exporter.saveToGallery(p, items)
+        withContext(Dispatchers.Main) {
+            metrics = metrics.copy(saved = metrics.saved + 1).action()
+            message = "$n kare Resimler/KareSeç klasörüne kopyalandı. Asıl fotoğraflara dokunulmadı."
+            persist()
+        }
+    }
+
+    private fun export(post: Int, block: suspend (Post, Map<Long, Item>) -> Unit) {
+        val s = session ?: return
+        val p = s.posts.getOrNull(post) ?: return
+        val items = p.ids.associateWith { s.items.getValue(it) }
+        message = "Kareler hazırlanıyor…"
+        viewModelScope.launch(Dispatchers.IO) {
+            try { block(p, items) } catch (e: Exception) {
+                withContext(Dispatchers.Main) { message = "Dışa aktarılamadı (${e.javaClass.simpleName})." }
+            }
+        }
+    }
+
+    /** "Bu benim": karedeki en büyük yüzün özelliği yalnız bu telefonda saklanır (en çok 5). */
+    fun markMe(id: Long) {
+        val v = vision
+        if (!v.hasFaceId) { message = "Yüz eşleştirme modeli açılamadı; bu özellik kullanılamıyor."; return }
+        val ref = session?.items?.get(id)?.ref ?: return
+        metrics = metrics.action()
+        viewModelScope.launch(Dispatchers.Default) {
+            val msg = try {
+                val img = library.detail(ref)
+                val face = v.faces(img).maxByOrNull { it.w * it.h }
+                val feat = face?.let { v.faceFeature(img, it) }
+                if (feat == null) "Bu karede net bir yüz bulunamadı. Yüzünün büyük göründüğü bir kare dene."
+                else {
+                    withContext(Dispatchers.Main) { prefs = prefs.copy(meRefs = (prefs.meRefs + listOf(feat)).takeLast(5)); persist() }
+                    "Kaydedildi (${minOf(prefs.meRefs.size, 5)}/5). Yüz bilgisi yalnız bu telefonda tutulur. \"Daha çok benim olduğum kareler\" bu kişiyi arar."
+                }
+            } catch (e: Exception) { "Yüz okunamadı (${e.javaClass.simpleName})." }
+            withContext(Dispatchers.Main) { message = msg }
+        }
+    }
+
+    fun clearMe() { prefs = prefs.copy(meRefs = emptyList()); persist(); message = "\"Bu benim\" bilgileri silindi." }
+
+    fun resetPrefs() { prefs = Prefs(); persist(); message = "Beğeniler ve \"Bu benim\" bilgileri sıfırlandı." }
+
+    fun clearCache() {
+        viewModelScope.launch(Dispatchers.IO) {
+            db.clear()
+            withContext(Dispatchers.Main) { cacheCount = 0; message = "Analiz önbelleği temizlendi." }
+        }
+    }
+
+    fun clearSession() {
+        if (snap.running) return
+        session = null; snap = Snapshot(); shownPosts.clear()
+        viewModelScope.launch(Dispatchers.IO) { store.clearSession() }
+    }
+
+    fun resetMetrics() { metrics = Metrics(); persist() }
+}

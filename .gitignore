@@ -16,3 +16,12 @@ probe-*.json
 verification-*.json
 *.onnx
 *.part
+# Android
+android/.gradle/
+android/**/build/
+android/local.properties
+android/app/src/main/assets/models/
+*.jks
+*.keystore
+*.apk
+*.aab

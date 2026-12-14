@@ -21,15 +21,25 @@ KareSeç paketi yalnızca KareSeç kaynak kodunu ve arayüz dosyalarını içeri
 | pytest | MIT, https://github.com/pytest-dev/pytest/blob/main/LICENSE | Testler (geliştirme) |
 | HTTPX | BSD-3-Clause, https://github.com/encode/httpx/blob/master/LICENSE.md | Test istemcisi (geliştirme) |
 
-## Model ağırlıkları (pakete dahil değil)
+## Android APK'ya dahil olanlar
 
-Ağırlıklar kullanıcının isteğiyle (`karesec models install`) aşağıdaki sabit kaynaktan indirilir ve SHA-256 ile doğrulanır. Repoda veya pakette yer almaz.
+| Bileşen | Lisans / kaynak | Kullanım |
+|---|---|---|
+| OpenCV 4.12.0 Android (`org.opencv:opencv`, Maven Central) | Apache-2.0, https://opencv.org/license/ | DNN çıkarımı, yüz bulma ve eşleştirme |
+| Kotlin standart kitaplığı, kotlinx.coroutines, kotlinx.serialization | Apache-2.0, https://github.com/JetBrains/kotlin | Çalışma zamanı |
+| AndroidX (Core, Activity, Lifecycle, Compose, Material 3) | Apache-2.0, https://developer.android.com/jetpack/androidx | Arayüz |
+| MobileNetV2 2022apr, YuNet 2023mar, SFace 2021dec int8 (ONNX) | Aşağıdaki tabloya bakın | APK içinde `assets/models/` |
+
+## Model ağırlıkları (Python paketine dahil değil; Android APK'ya dahil)
+
+Ağırlıklar kullanıcının isteğiyle (`karesec models install`) aşağıdaki sabit kaynaktan indirilir ve SHA-256 ile doğrulanır. Repoda yer almaz. Android derlemesinde CI aynı kaynaktan indirip doğrular ve APK içine koyar.
 
 | Model | Kaynak | Lisans |
 |---|---|---|
 | MobileNetV2 2022apr (ONNX) | OpenCV Model Zoo, commit `48b10fa505aeb51fbd127fc60a5c660040e823b7`, https://github.com/opencv/opencv_zoo/tree/48b10fa505aeb51fbd127fc60a5c660040e823b7/models/image_classification_mobilenet | Apache-2.0 |
 | YuNet 2023mar (ONNX) | OpenCV Model Zoo, aynı commit, https://github.com/opencv/opencv_zoo/tree/48b10fa505aeb51fbd127fc60a5c660040e823b7/models/face_detection_yunet | MIT |
+| SFace 2021dec int8 (ONNX), yalnız Android | OpenCV Model Zoo, aynı commit, https://github.com/opencv/opencv_zoo/tree/48b10fa505aeb51fbd127fc60a5c660040e823b7/models/face_recognition_sface | Apache-2.0 |
 
-MobileNetV2 ImageNet ile eğitilmiştir; ImageNet veri kümesinin kullanım koşulları veri kümesine aittir. KareSeç model çıktısını sınıf etiketi olarak kullanmaz.
+MobileNetV2 ImageNet ile eğitilmiştir; ImageNet veri kümesinin kullanım koşulları veri kümesine aittir. KareSeç model çıktısını sınıf etiketi olarak kullanmaz. SFace yalnız kullanıcının "Bu benim" diye işaretlediği yüzle eşleştirme için kullanılır; özellikler telefonda kalır.
 
 Google Fotoğraflar ve Instagram üçüncü taraf hizmetler ve markalardır; KareSeç onlarla bağlantılı değildir. Google veya Instagram'a ait kaynak kodu ya da görsel varlık pakete dahil değildir.

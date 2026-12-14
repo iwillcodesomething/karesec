@@ -1,0 +1,118 @@
+package com.karesec.engine
+
+import java.time.LocalDate
+import java.time.temporal.ChronoUnit
+import kotlin.math.max
+import kotlin.math.sqrt
+
+/** Tekrar, sahne ve olay gruplama. Eşikler kalibre edilmedi (docs/DECISIONS.md). */
+object Grouping {
+    const val DUP_HAMMING = 6
+    const val DUP_LAYOUT = 0.10
+    const val SCENE_COS = 0.86
+    const val DUP_COS = 0.96
+
+    fun layoutDist(a: FloatArray, b: FloatArray): Double {
+        var s = 0.0
+        for (i in a.indices) { val d = a[i] - b[i]; s += d * d }
+        return sqrt(s) / sqrt(a.size.toDouble())
+    }
+
+    private fun cos(a: Item, b: Item): Double? {
+        val ea = a.emb ?: return null
+        val eb = b.emb ?: return null
+        return ImageOps.dot(ea, eb)
+    }
+
+    private fun featHash(x: Item) = x.detail?.phash ?: x.preview!!.phash
+    private fun featLayout(x: Item) = x.detail?.layout ?: x.preview!!.layout
+
+    /** 0..1 görsel benzerlik (özellik vektörü varsa o, yoksa hash + renk düzeni). */
+    fun similarity(a: Item, b: Item): Double {
+        val c = cos(a, b)
+        val hs = 1 - Analyzer.hamming(featHash(a), featHash(b)) / 64.0
+        val ls = max(0.0, 1 - layoutDist(featLayout(a), featLayout(b)) * 4)
+        val base = 0.5 * hs + 0.5 * ls
+        return if (c == null) base else max(0.0, 0.7 * c + 0.3 * base)
+    }
+
+    fun isDuplicate(a: Item, b: Item): Boolean {
+        val pa = a.preview!!
+        val pb = b.preview!!
+        val ham = Analyzer.hamming(pa.phash, pb.phash)
+        if (ham <= DUP_HAMMING && layoutDist(pa.layout, pb.layout) < DUP_LAYOUT) return true
+        val c = cos(a, b)
+        return c != null && c >= DUP_COS && ham <= 16
+    }
+
+    fun isSameScene(a: Item, b: Item): Boolean {
+        if (isDuplicate(a, b)) return true
+        val pa = a.preview!!
+        val pb = b.preview!!
+        val ham = Analyzer.hamming(pa.phash, pb.phash)
+        val lay = layoutDist(pa.layout, pb.layout)
+        val c = cos(a, b)
+        // Gruplar geçişli birleştiği için yalnız özellik benzerliği zincirleme birleşmeye yol açar;
+        // renk düzeni veya yapı da bir ölçüde uyuşmalı.
+        return if (c != null) c >= SCENE_COS && (lay < 0.15 || ham <= 22) else ham <= 14 && lay < 0.06
+    }
+
+    private fun groups(items: List<Item>, pred: (Item, Item) -> Boolean): Map<Long, Long> {
+        val p = IntArray(items.size) { it }
+        fun find(i0: Int): Int {
+            var i = i0
+            while (p[i] != i) { p[i] = p[p[i]]; i = p[i] }
+            return i
+        }
+        for (i in items.indices) for (j in 0 until i) {
+            if (pred(items[i], items[j])) {
+                val ra = find(i); val rb = find(j)
+                if (ra != rb) p[max(ra, rb)] = minOf(ra, rb)
+            }
+        }
+        return items.indices.associate { items[it].id to items[find(it)].id }
+    }
+
+    fun duplicateGroups(items: List<Item>) = groups(items, ::isDuplicate)
+    fun sceneGroups(items: List<Item>) = groups(items, ::isSameScene)
+
+    /** Olay anahtarı. Tarih yoksa albüm; tarihi bilinmeyen kareler başka günlerle karıştırılmaz. */
+    fun eventKey(x: Item, style: Style): String {
+        if (style == Style.DUMP || style == Style.SINGLE) return "dump"
+        x.ref.day()?.let { return "day:$it" }
+        x.ref.bucket?.let { return "album:$it" }
+        return "solo:${x.id}"
+    }
+
+    /** Gezi modu: aralarında en fazla 1 gün boşluk olan günleri tek olayda birleştirir. */
+    fun mergeTripDays(keys: Collection<String>, maxGapDays: Int = 1): Map<String, String> {
+        val days = keys.filter { it.startsWith("day:") }.map { it.substring(4) }.toSortedSet()
+        val mapping = HashMap<String, String>()
+        var start: String? = null
+        var prev: LocalDate? = null
+        for (d in days) {
+            val cur = LocalDate.parse(d)
+            if (prev == null || ChronoUnit.DAYS.between(prev, cur) - 1 > maxGapDays) start = d
+            mapping["day:$d"] = "trip:$start"
+            prev = cur
+        }
+        for (k in keys) mapping.putIfAbsent(k, k)
+        return mapping
+    }
+
+    fun describeEvent(key: String, members: List<Item>): String {
+        val days = members.mapNotNull { it.ref.day() }.toSortedSet()
+        return when {
+            key == "dump" -> "Farklı anlardan karışık seçki" +
+                if (days.size > 1) " (${Dates.fmt(days.first())} – ${Dates.fmt(days.last())})" else ""
+            key.startsWith("day:") -> "Aynı gün: ${Dates.fmt(key.substring(4))}"
+            key.startsWith("trip:") -> when {
+                days.size > 1 -> "Ardışık günler: ${Dates.fmt(days.first())} – ${Dates.fmt(days.last())}"
+                days.isNotEmpty() -> "Aynı gün: ${Dates.fmt(days.first())}"
+                else -> "Aynı olay"
+            }
+            key.startsWith("album:") -> "Aynı albüm: ${key.substring(6)} (çekim tarihi yok)"
+            else -> "Tek kare (tarih ve albüm bilgisi yok)"
+        }
+    }
+}
