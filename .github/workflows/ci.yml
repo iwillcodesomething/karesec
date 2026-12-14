@@ -1,5 +1,9 @@
 name: Doğrulama
-on: [push, pull_request, workflow_dispatch]
+# Mac/Python prototipi: yalnız Python dosyaları değişince koşar (macOS dakikaları pahalıdır).
+on:
+  push:
+    paths: ['karesec/**', 'tests/**', 'scripts/**', 'pyproject.toml', '.github/workflows/ci.yml']
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
