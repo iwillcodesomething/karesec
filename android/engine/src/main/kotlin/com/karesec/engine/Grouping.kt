@@ -111,6 +111,52 @@ object Grouping {
     fun duplicateGroups(items: List<Item>) = groups(items, ::isDuplicate)
     fun sceneGroups(items: List<Item>) = groups(items, ::isSameScene)
 
+    /** Aynı olay sayılmak için ardışık iki kare arasındaki en uzun boşluk. */
+    const val EVENT_GAP_MS = 3 * 3600_000L
+    /** Gezi zinciri: zengin olaylar arasında en çok bu kadar boşluk (bir gece + bir boş gün). */
+    const val TRIP_GAP_MS = 36 * 3600_000L
+    /** Gezi zincirine halka olabilmek için olayın havuzdaki kare sayısı. */
+    const val TRIP_MIN = 4
+
+    /**
+     * Olay anahtarları (tek tek kare değil, havuzun tamamı üzerinden).
+     *
+     * Takvim günü yerine zaman boşluğu: kareler saat sırasına dizilir, aralarında 3 saatten uzun
+     * boşluk olan yerde yeni olay başlar. Böylece gece yarısını geçen bir akşam bölünmez, aynı
+     * gündeki sabah ve akşam olayları ayrılır. Gezi tarzında, en az 4 karelik olaylar aralarında
+     * 36 saatten az boşluk varsa zincirlenir; zincirin içine düşen küçük olaylar da katılır.
+     * Tarihi bilinmeyen kareler başka karelerle karıştırılmaz (albüm veya tek kare).
+     */
+    fun events(items: Collection<Item>, style: Style): Map<Long, String> {
+        val out = HashMap<Long, String>()
+        if (style == Style.DUMP || style == Style.SINGLE) { for (x in items) out[x.id] = "dump"; return out }
+        val dated = items.filter { it.ref.takenMs != null }.sortedWith(compareBy({ it.ref.takenMs }, { it.id }))
+        for (x in items) if (x.ref.takenMs == null) out[x.id] = x.ref.bucket?.let { "album:$it" } ?: "solo:${x.id}"
+        val runs = ArrayList<MutableList<Item>>()
+        for (x in dated) {
+            val last = runs.lastOrNull()
+            if (last != null && x.ref.takenMs!! - last.last().ref.takenMs!! <= EVENT_GAP_MS) last.add(x) else runs.add(arrayListOf(x))
+        }
+        if (style == Style.TRIP) {
+            // Zengin olayları zincirle; zincirin zaman aralığındaki küçük olaylar da katılsın.
+            val chains = ArrayList<Pair<Long, Long>>()
+            for (r in runs.filter { it.size >= TRIP_MIN }) {
+                val s0 = r.first().ref.takenMs!!; val e0 = r.last().ref.takenMs!!
+                val c = chains.lastOrNull()
+                if (c != null && s0 - c.second <= TRIP_GAP_MS) chains[chains.size - 1] = c.first to e0 else chains.add(s0 to e0)
+            }
+            for (r in runs) {
+                val t = r.first().ref.takenMs!!
+                val c = chains.firstOrNull { t >= it.first && t <= it.second }
+                val key = if (c != null) "trip:${c.first}" else "ev:$t"
+                for (x in r) out[x.id] = key
+            }
+        } else {
+            for (r in runs) { val key = "ev:${r.first().ref.takenMs}"; for (x in r) out[x.id] = key }
+        }
+        return out
+    }
+
     /** Olay anahtarı. Tarih yoksa albüm; tarihi bilinmeyen kareler başka günlerle karıştırılmaz. */
     fun eventKey(x: Item, style: Style): String {
         if (style == Style.DUMP || style == Style.SINGLE) return "dump"
@@ -141,6 +187,11 @@ object Grouping {
             key == "dump" -> "Farklı anlardan karışık seçki" +
                 if (days.size > 1) " (${Dates.fmt(days.first())} – ${Dates.fmt(days.last())})" else ""
             key.startsWith("day:") -> "Aynı gün: ${Dates.fmt(key.substring(4))}"
+            key.startsWith("ev:") -> when {
+                days.size > 1 -> "Aynı olay: ${Dates.fmt(days.first())} – ${Dates.fmt(days.last())}"
+                days.isNotEmpty() -> "Aynı gün: ${Dates.fmt(days.first())}"
+                else -> "Aynı olay"
+            }
             key.startsWith("trip:") -> when {
                 days.size > 1 -> "Ardışık günler: ${Dates.fmt(days.first())} – ${Dates.fmt(days.last())}"
                 days.isNotEmpty() -> "Aynı gün: ${Dates.fmt(days.first())}"

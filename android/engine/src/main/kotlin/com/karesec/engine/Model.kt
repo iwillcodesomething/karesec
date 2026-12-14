@@ -58,6 +58,10 @@ data class Preview(
     val docHint: Boolean,
     /** Küçük önizlemede bulunan yüz sayısı (model yoksa -1). Kimlik değil, varlık. */
     val faces: Int = -1,
+    /** Önizlemede kaba teknik ölçüler: yalnız aynı serinin kareleri arasında temsilci seçmek için. */
+    val brightness: Double = 0.5,
+    val clipped: Double = 0.0,
+    val sharp: Double = 0.0,
 )
 
 @Serializable

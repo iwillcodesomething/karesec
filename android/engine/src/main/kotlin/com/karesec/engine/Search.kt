@@ -107,6 +107,10 @@ class Search(
         const val PHASE_DETAIL = "Seçilen kareler ayrıntılı inceleniyor"
         const val PHASE_COMPOSE = "Gönderi hazırlanıyor"
         const val DEPTH_STRATA = 8
+        /** Odak olay başına hedeflenen ayrıntı sayısı (4 güçlü farklı kare + yedek). */
+        const val FOCUS_PER_EVENT = 10
+        /** İlk sonucu erken göstermek için yalnız ilk bu kadar dilimden sonra ara ayrıntı yapılır. */
+        const val EARLY_SLOTS = 2
 
         private val CAMERA = Regex("^(camera|kamera)$", RegexOption.IGNORE_CASE)
 
@@ -189,7 +193,10 @@ class Search(
         }
         val slots = slots(sources, request, rnd)
         val quota = maxOf(8, (request.previews + slots.size - 1) / slots.size)
-        val early = maxOf(2, request.details / (slots.size + 2))
+        // Bütçenin çoğu bütün adaylar görüldükten sonra harcanır; yalnız ilk dilimlerde küçük bir pay
+        // erken sonuç içindir (önceden her dilimde harcanıyordu ve bütçe ilk bulunan olaylara gidiyordu).
+        val early = maxOf(2, request.details / 8)
+        var slotNo = 0
         val done = HashSet<Triple<Int, Int, Int>>()
         try {
             outer@ for (pass in 0..1) { // ikinci tur yalnızca bütçe dolmadıysa
@@ -199,7 +206,7 @@ class Search(
                     if (!done.add(Triple(i, k, pass))) continue
                     s = discover(s, sources[i], depth, quota, cancelled)
                     listener(s)
-                    s = refine(s, early, cancelled, listener)
+                    if (slotNo++ < EARLY_SLOTS) s = refine(s, early, cancelled, listener)
                 }
             }
             if (cancelled()) return finish(s, "cancelled", listener)
@@ -256,39 +263,60 @@ class Search(
         return s
     }
 
-    /** Ayrıntı bütçesini olaylara ve sahnelere yayar; her tekrar grubundan biri. */
+    /** Önizlemeye göre temsilci önceliği: aynı serinin karelerinde pozlaması aşırı olmayan ve en net olan. */
+    private fun previewQuality(x: Item, mates: List<Item>): Double {
+        val p = x.preview!!
+        val best = mates.maxOf { it.preview!!.sharp }.coerceAtLeast(1e-9)
+        var q = p.sharp / best
+        if (p.brightness < 0.15 || p.brightness > 0.85) q -= 1.0
+        q -= 2 * p.clipped
+        return q
+    }
+
+    /**
+     * Ayrıntı sırası. Her tekrar grubundan bir temsilci (önizlemede en iyi görünen); olaylar
+     * gönderi çıkarma olasılığına göre sıralanır (farklı sahne sayısı). Bütçe önce en umutlu
+     * birkaç olaya yoğunlaştırılır (olay başına ~10), çünkü ince dağılırsa hiçbir olayda 4 güçlü
+     * ve farklı kare birikmez; sonra kalanlara.
+     */
     fun detailOrder(items: List<Item>, request: Request): List<Item> {
         val dups = Grouping.duplicateGroups(items)
         val scenes = Grouping.sceneGroups(items)
+        val byDup = items.groupBy { dups.getValue(it.id) }
+        val pq = items.associate { it.id to previewQuality(it, byDup.getValue(dups.getValue(it.id))) }
         val ranked = items.sortedWith(
             compareByDescending<Item> { it.pinned }
                 .thenByDescending { it.liked }
                 .thenByDescending { it.detail != null }
                 .thenByDescending { if (request.style == Style.ME) (it.preview?.faces ?: 0) > 0 else false }
+                .thenByDescending { pq.getValue(it.id) }
                 .thenByDescending { it.scope == "favorites" }
                 .thenBy { it.preview!!.flat },
         )
         val reps = LinkedHashMap<Long, Item>()
         for (x in ranked) if (!x.disliked) reps.putIfAbsent(dups.getValue(x.id), x)
+        val keys = Grouping.events(items, request.style)
         val events = LinkedHashMap<String, MutableList<Item>>()
         for (x in reps.values) {
             val p = x.preview!!
             if ((p.screenHint || p.docHint) && !request.wantsScreens) continue
-            events.getOrPut(Grouping.eventKey(x, request.style)) { ArrayList() }.add(x)
+            events.getOrPut(keys.getValue(x.id)) { ArrayList() }.add(x)
         }
         val lanes = events.values.sortedWith(
             compareByDescending<MutableList<Item>> { m -> m.any { it.pinned || it.liked } }
                 .thenByDescending { m -> m.map { scenes.getValue(it.id) }.toSet().size.coerceAtMost(8) }
                 .thenByDescending { it.size },
         ).map { members ->
+            // Önce her sahneden bir kare (önizleme kalitesine göre), sonra aynı sahnenin diğer kadrajları.
             val seen = HashSet<Long>()
             val first = ArrayList<Item>(); val later = ArrayList<Item>()
-            for (x in members) { if (scenes.getValue(x.id) in seen) later.add(x) else first.add(x); seen.add(scenes.getValue(x.id)) }
+            for (x in members.sortedByDescending { pq.getValue(it.id) }) {
+                if (scenes.getValue(x.id) in seen) later.add(x) else first.add(x)
+                seen.add(scenes.getValue(x.id))
+            }
             ArrayDeque(first + later)
         }
-        // Bütçe çok olaya ince ince dağılırsa hiçbir olayda 4 karelik set çıkmaz. Önce en çok farklı
-        // sahnesi olan K olaya dönüşümlü ayrıntı verilir (olay başına ~6), sonra diğerlerine.
-        val k = maxOf(3, request.details / 6)
+        val k = if (request.style == Style.DUMP || request.style == Style.SINGLE) lanes.size else maxOf(2, request.details / FOCUS_PER_EVENT)
         val order = ArrayList<Item>()
         val focus = lanes.take(k)
         while (focus.any { it.isNotEmpty() }) for (l in focus) l.removeFirstOrNull()?.let { order.add(it) }

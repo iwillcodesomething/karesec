@@ -60,7 +60,7 @@ object Eval {
         val dup = pairPr(ids, Grouping.duplicateGroups(items), roll.truth.mapValues { it.value.burst.takeIf { b -> b > 0 } })
         val scene = pairPr(ids, Grouping.sceneGroups(items), roll.truth.mapValues { it.value.scene.takeIf { s -> s > 0 } })
         // Olay: AUTO anahtarı ↔ an (moment); gezide gün birimi doğru kabul edilir.
-        val keys = items.associate { it.id to Grouping.eventKey(it, Style.AUTO) as Any }
+        val keys: Map<Long, Any> = Grouping.events(items, Style.AUTO)
         val event = pairPr(ids, keys, roll.truth.mapValues { it.value.moment.takeIf { m -> m > 0 && it.value.storyKind != "filler" } })
         return Triple(dup, scene, event)
     }
@@ -69,9 +69,7 @@ object Eval {
     fun tripEvents(roll: Roll): Pr {
         val photos = roll.refs.filter { roll.truth.getValue(it.id).kind == "photo" }
         val items = photos.map { Item(it, "timeline") }
-        val keys0 = items.associate { it.id to Grouping.eventKey(it, Style.TRIP) }
-        val merge = Grouping.mergeTripDays(keys0.values)
-        val keys = keys0.mapValues { merge.getValue(it.value) as Any }
+        val keys: Map<Long, Any> = Grouping.events(items, Style.TRIP)
         // Çift sayısı çok büyük olmasın: hikâyesi olan kareler + 400 tekil.
         val storied = items.filter { roll.truth.getValue(it.id).storyKind != "filler" }
         val filler = items.filter { roll.truth.getValue(it.id).storyKind == "filler" }.take(300)

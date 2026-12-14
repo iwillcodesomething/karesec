@@ -101,11 +101,27 @@ object Analyzer {
         val longRatio = max(aspect, 1 / aspect)
         // İpuçları: sınıflandırıcı değildir; tek başına eleme nedeni değildir.
         val screen = screenFolder || (longRatio >= 1.95 && topColor >= 0.45 && flat >= 0.2)
-        val doc = bright.toDouble() / n > 0.6 && satSum / n < 0.12 && flat >= 0.35
+        // Belge: ya bütün kare, ya da orta bölge (masada çekilmiş sayfa) parlak, renksiz ve düz.
+        var cb = 0; var cs = 0.0; var cn = 0
+        for (y in img.h * 15 / 100 until img.h * 85 / 100) for (x in img.w * 15 / 100 until img.w * 85 / 100) {
+            val i = y * img.w + x
+            val r = img.r(i); val g = img.g(i); val b = img.b(i)
+            val mx = max(r, max(g, b)); val mn = min(r, min(g, b))
+            cs += if (mx == 0) 0.0 else (mx - mn).toDouble() / mx
+            if (gray[i] > 200) cb++
+            cn++
+        }
+        val doc = (bright.toDouble() / n > 0.6 && satSum / n < 0.12 && flat >= 0.35) ||
+            (cn > 0 && cb.toDouble() / cn > 0.6 && cs / cn < 0.10 && flat >= 0.3)
+        var lo = 0; var sum = 0.0
+        for (v in gray) { sum += v; if (v <= 8) lo++ }
+        val clippedHi = gray.count { it >= 247 }
         return Preview(
             width = ww, height = hh, aspect = aspect,
             phash = phash(gray, img.w, img.h), layout = colorLayout(img),
             flat = flat, topColor = topColor, screenHint = screen, docHint = doc, faces = faces,
+            brightness = sum / n / 255, clipped = (lo + clippedHi).toDouble() / n,
+            sharp = directionalSharpness(ImageOps.gaussian5(gray, img.w, img.h), img.w, img.h),
         )
     }
 

@@ -192,11 +192,8 @@ object Composer {
             else if (x.item.pinned) reps.putIfAbsent("pin:${x.id}", x)
             else removed[x.dup] = (removed[x.dup] ?: 0) + 1
         }
-        var keys = reps.values.associate { it.id to Grouping.eventKey(it.item, style) }
-        if (style == Style.TRIP) {
-            val merge = Grouping.mergeTripDays(keys.values)
-            keys = keys.mapValues { merge.getValue(it.value) }
-        }
+        // Olaylar bütün havuz üzerinden (tekrarlar dahil) hesaplanır; boşluklar tekrar elenince yapay olarak büyümesin.
+        val keys = Grouping.events(its, style)
         val buckets = LinkedHashMap<String, MutableList<Scored>>()
         for (x in reps.values) buckets.getOrPut(keys.getValue(x.id)) { ArrayList() }.add(x)
 
@@ -280,13 +277,14 @@ object Composer {
         val pool = scorePool(items, request, likedEmbs, meActive)
         val byId = pool.associateBy { it.id }
         val target = post.ids[position]
+        // Olay anahtarı yeni turlarda kayabilir: setin karelerinin bugünkü olayları kullanılır.
+        val events = Grouping.events(pool.map { it.item }, request.style)
+        val postEvents = post.ids.mapNotNull { events[it] }.toSet()
         val others = post.ids.filter { it != target }.mapNotNull { byId[it] }
         var best: Pair<Double, Long>? = null
         for (x in pool) {
             if (x.id in post.ids || x.id in banned || x.item.disliked || x.weak) continue
-            if (request.style != Style.DUMP && request.style != Style.SINGLE && !post.event.startsWith("trip:") &&
-                Grouping.eventKey(x.item, request.style) != post.event
-            ) continue
+            if (request.style != Style.DUMP && request.style != Style.SINGLE && events[x.id] !in postEvents) continue
             val sim = others.maxOfOrNull { Grouping.similarity(x.item, it.item) } ?: 0.0
             if (sim > 0.93) continue
             val v = x.score - 0.45 * sim

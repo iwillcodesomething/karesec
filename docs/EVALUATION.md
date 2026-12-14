@@ -141,6 +141,23 @@ Zayıf kare sızması biraz arttı: setler artık daha çok farklı sahneden kur
 
 Otomatik ve Gezi tarzlarında temiz gönderi hâlâ düşük (0,08 / 0,13): öneriler aynı takvim gününde çekilmiş ilgisiz kareleri olaya katıyor (tutarlılık 0,75) ve gezi birleştirmesi neredeyse bütün ayları tek "gezi" yapıyor (kesinlik 0,21).
 
+**4. Olay ayırma: takvim günü yerine zaman boşluğu.** Kareler saat sırasına dizilir; 3 saatten uzun boşlukta yeni olay başlar (gece yarısını geçen akşam bölünmez, aynı gündeki sabah ve akşam ayrılır). Gezi tarzında en az 4 karelik olaylar arasında 36 saatten az boşluk varsa zincirlenir; eskiden aralarında en çok bir boş gün olan bütün günler birleşiyordu ve günlük tekil kareler aylarca süren tek bir "gezi" oluşturuyordu.
+
+**5. Ayrıntı bütçesinin dağıtımı.** Eskiden her önizleme diliminden sonra ayrıntı harcanıyordu; bütçe ilk bulunan olaylara gidiyor, olay başına 2–4 ayrıntı kalıyordu. Şimdi yalnız ilk 2 dilimden sonra küçük bir pay erken sonuç için harcanır, kalanı bütün adaylar görüldükten sonra en umutlu olaylara (farklı sahne sayısına göre) olay başına ~10 olarak verilir. Seri içinde ayrıntıya gidecek kare önizlemedeki netliğe ve pozlamaya göre seçilir. Masada çekilmiş belgeler için orta bölgeye bakan belge ipucu eklendi.
+
+| Ölçüm | v3 | v4 (olay) | v5 (bütçe) |
+|---|---:|---:|---:|
+| Olay ayırma kesinlik / duyarlılık | 0,639 / 0,954 | 0,848 / 0,956 | 0,848 / 0,956 |
+| Gezi birleştirme kesinlik / duyarlılık | 0,210 / 1,000 | 0,735 / 0,937 | 0,735 / 0,937 |
+| Temiz gönderi oranı | 0,542 | 0,521 | 0,698 |
+| Otomatik / Gezi temiz | 0,083 / 0,125 | 0,042 / 0,083 | 0,458 / 0,333 |
+| Karusel oranı | 0,667 | 0,444 | 0,903 |
+| Ortalama kare sayısı | 3,5 | 2,9 | 4,7 |
+| Olay tutarlılığı | 0,754 | 0,794 | 0,888 |
+| Zayıf kare sızması | 0,001 | 0,001 | 0,004 |
+| Ekran görüntüsü/belge sızması | 0 | 0 | 0 |
+| Arama süresi (JVM) | 3,3 sn | 3,3 sn | 3,7 sn |
+
 ## Canlı deneme protokolü (ilk kullanıcı)
 
 [STATUS.md](STATUS.md) içindeki adımlar. İlk deneme sonucu bu dosyaya, tarihiyle ve “tek kullanıcı, tek arşiv” notuyla eklenecek; genelleme yapılmayacak.
