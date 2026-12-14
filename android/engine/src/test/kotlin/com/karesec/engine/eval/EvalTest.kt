@@ -52,7 +52,12 @@ class EvalTest {
     fun fullReport() {
         val label = System.getenv("KARESEC_EVAL_LABEL") ?: "simdi"
         val n = (System.getenv("KARESEC_EVAL_ROLLS") ?: "8").toInt()
-        val r = Eval.run(label, 1..n)
+        val r0 = Eval.run(label, 1..n)
+        // Zor durum: olay içindeki sahneler ortak ışık/renk paylaşmıyor (ton uyumuna yaslanmayı ölçer).
+        val hard = Eval.run(label, 1..n, sharedLight = false)
+        val r = Eval.Report(label, LinkedHashMap(r0.rows).also { rows ->
+            for (k in HARD_ROWS) rows["Zor (ortak ışık yok): $k"] = hard.rows.getValue(k)
+        })
         val dir = File(System.getenv("KARESEC_EVAL_DIR") ?: "build/eval")
         Eval.save(r, dir)
         val base = System.getenv("KARESEC_EVAL_BASE")?.let { File(dir, "$it.tsv") }?.takeIf { it.exists() }
@@ -62,9 +67,21 @@ class EvalTest {
     }
 }
 
+val HARD_ROWS = listOf("Temiz gönderi oranı", "Karusel oranı (4+ kare, tek kare tarzı hariç)", "Olay tutarlılığı (Otomatik+Gezi)", "Zayıf kare sızması", "Sahne gruplama kesinlik", "Tekrar gruplama kesinlik")
+
 /** Gerilemeyi önleyen alt/üst sınırlar; iyileştirmelerle birlikte yükseltilir. */
 object Floors {
-    val MIN = mapOf<String, Double>()
-    val MAX = mapOf<String, Double>()
+    val MIN = mapOf(
+        "Tekrar gruplama kesinlik" to 0.97,
+        "Tekrar gruplama duyarlılık" to 0.90,
+        "Olay ayırma kesinlik (an)" to 0.75,
+        "Temiz gönderi oranı" to 0.60,
+        "Kapak temiz" to 0.95,
+        "Karusel oranı (4+ kare, tek kare tarzı hariç)" to 0.70,
+    )
+    val MAX = mapOf(
+        "Zayıf kare sızması" to 0.03,
+        "Tekrar sızması" to 0.0,
+    )
     @Suppress("unused") private val styles = Style.entries
 }

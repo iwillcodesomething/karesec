@@ -170,6 +170,10 @@ Otomatik ve Gezi tarzlarında temiz gönderi hâlâ düşük (0,08 / 0,13): öne
 
 Gezi tarzındaki hataların çoğu üçüncü önerinin tek kare olması: iki gezi bulunduktan sonra 4 güçlü kareli üçüncü bir olay kalmıyor.
 
+**Zor durum denetimi.** Sahte rulolarda bir olayın sahneleri aynı ışık/renk ailesini paylaşıyor; ton uyumu buna yaslanıyor olabilir. Bu yüzden aynı ölçüm, olay içindeki her sahnenin kendi renginde olduğu rulolarla da yapılıyor (`sharedLight = false`). v6'da: temiz gönderi 0,688, karusel oranı 0,958, olay tutarlılığı 0,835, zayıf kare sızması 0,006, tekrar kesinliği 0,998. Yani ton uyumu yardımcı oluyor ama tek dayanak değil.
+
+Her commit'te iki ruloyla çalışan alt sınır testi artık şu sınırları denetler: tekrar kesinliği ≥ 0,97, duyarlılığı ≥ 0,90, olay kesinliği ≥ 0,75, temiz gönderi ≥ 0,60, kapak temiz ≥ 0,95, karusel oranı ≥ 0,70, zayıf kare sızması ≤ 0,03, tekrar sızması 0.
+
 ## Canlı deneme protokolü (ilk kullanıcı)
 
 [STATUS.md](STATUS.md) içindeki adımlar. İlk deneme sonucu bu dosyaya, tarihiyle ve “tek kullanıcı, tek arşiv” notuyla eklenecek; genelleme yapılmayacak.

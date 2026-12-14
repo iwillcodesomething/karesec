@@ -134,13 +134,13 @@ object Eval {
 
     val STYLES = listOf(Style.AUTO, Style.TRIP, Style.DUMP, Style.SINGLE)
 
-    fun run(label: String, rolls: IntRange, searchesPerRoll: Int = 1): Report {
+    fun run(label: String, rolls: IntRange, searchesPerRoll: Int = 1, sharedLight: Boolean = true): Report {
         val acc = Acc()
         val dupPr = Pr(); val scenePr = Pr(); val eventPr = Pr(); val tripPr = Pr()
         var maxHeap = 0L
         val rt = Runtime.getRuntime()
         for (seed in rolls) {
-            val roll = Roll(seed)
+            val roll = Roll(seed, sharedLight = sharedLight)
             val (d, sc, ev) = grouping(roll)
             dupPr += d; scenePr += sc; eventPr += ev
             tripPr += tripEvents(roll)

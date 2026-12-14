@@ -36,7 +36,12 @@ data class Truth(
     val storyKind: String, // day, night, twin, trip, filler, screen, doc
 )
 
-class Roll(val seed: Int, val zone: ZoneId = ZoneId.systemDefault()) : Library {
+class Roll(
+    val seed: Int,
+    val zone: ZoneId = ZoneId.systemDefault(),
+    /** false: olay içindeki her sahne kendi ışığında (renk ailesi paylaşılmaz); daha zor durum. */
+    val sharedLight: Boolean = true,
+) : Library {
     val refs = ArrayList<MediaRef>()
     val truth = HashMap<Long, Truth>()
     private val shots = HashMap<Long, Shot>()
@@ -113,7 +118,7 @@ class Roll(val seed: Int, val zone: ZoneId = ZoneId.systemDefault()) : Library {
         var t = startHour
         val step = hours / scenes
         repeat(scenes) {
-            val spec = SceneSpec.random(rnd, hue, nextScene++)
+            val spec = SceneSpec.random(rnd, if (sharedLight) hue else rnd.nextDouble(), nextScene++)
             val bursts = if (rnd.nextDouble() < 0.45) 2 else 1
             repeat(bursts) { b ->
                 // İkinci seri aynı sahnede belirgin kadraj farkıyla (yakın/uzak).
