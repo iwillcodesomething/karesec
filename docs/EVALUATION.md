@@ -112,6 +112,22 @@ En büyük sorun: gürültülü kareler netlik ölçümünde **daha net** görü
 
 Kalan sorun: bulanık kareler, temiz eşleriyle aynı tekrar grubuna düşmediği için (tekrar duyarlılığı 0,44) eşe göre karşılaştırılamıyor. Karusel oranı düştü çünkü kusurlu kareler artık seti doldurmuyor.
 
+**2. Seri ve sahne gruplama.** Seri karesi: 30 saniye içinde ve yapı benzer (hash farkı ≤ 12, ya da ≤ 20 ve pozlamadan bağımsız renk düzeni yakın). Sahne: 3 dakika içinde ve renk düzeni yakın (farklı kadraj, yakın/uzak). Modelsiz yolda zaman bilgisi en güçlü ipucu; telefonda MobileNetV2 benzerliği de eklenir.
+
+| Ölçüm | v1 | v2 |
+|---|---:|---:|
+| Tekrar gruplama kesinlik / duyarlılık | 1,000 / 0,443 | 1,000 / 0,993 |
+| Sahne gruplama kesinlik / duyarlılık | 0,976 / 0,363 | 0,958 / 0,947 |
+| Temiz gönderi oranı | 0,365 | 0,385 |
+| Karusel oranı | 0,667 | 0,778 |
+| Kapak temiz | 0,927 | 0,958 |
+| Seriden doğru kare | 0,992 | 1,000 |
+| Sahne çeşitliliği | 0,951 | 0,983 |
+| Önerilerin farklı hikâyeden olması | 0,885 | 0,948 |
+| Zayıf kare sızması | 0,094 | 0,113 |
+
+Zayıf kare sızması biraz arttı: setler artık daha çok farklı sahneden kuruluyor ve serisi olmayan (tek) bulanık kareler eşle karşılaştırılamıyor. Sıradaki adım bu.
+
 ## Canlı deneme protokolü (ilk kullanıcı)
 
 [STATUS.md](STATUS.md) içindeki adımlar. İlk deneme sonucu bu dosyaya, tarihiyle ve “tek kullanıcı, tek arşiv” notuyla eklenecek; genelleme yapılmayacak.

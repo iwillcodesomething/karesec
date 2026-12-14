@@ -36,11 +36,42 @@ object Grouping {
         return if (c == null) base else max(0.0, 0.7 * c + 0.3 * base)
     }
 
+    /** Seri çekim penceresi: telefonlar seri kareleri saniyeler içinde kaydeder. */
+    const val BURST_SECONDS = 30L
+    const val SCENE_SECONDS = 180L
+
+    private fun dtSeconds(a: Item, b: Item): Long? {
+        val ta = a.ref.takenMs ?: return null
+        val tb = b.ref.takenMs ?: return null
+        return kotlin.math.abs(ta - tb) / 1000
+    }
+
+    /**
+     * Pozlamadan bağımsız renk düzeni farkı: parlaklık (L) her görüntüde ortalaması ve sapmasıyla
+     * normalleştirilir, renk (a, b) olduğu gibi karşılaştırılır. Karanlık/patlamış seri karesi
+     * temiz eşiyle eşleşebilsin diye.
+     */
+    fun layoutDistNorm(a: FloatArray, b: FloatArray): Double {
+        fun norm(v: FloatArray): DoubleArray {
+            val ls = DoubleArray(v.size / 3) { v[it * 3].toDouble() }
+            val m = ls.average()
+            val sd = sqrt(ls.sumOf { (it - m) * (it - m) } / ls.size).coerceAtLeast(0.02)
+            return DoubleArray(v.size) { i -> if (i % 3 == 0) (v[i] - m) / sd * 0.1 else v[i].toDouble() }
+        }
+        val na = norm(a); val nb = norm(b)
+        var s = 0.0
+        for (i in na.indices) { val d = na[i] - nb[i]; s += d * d }
+        return sqrt(s) / sqrt(na.size.toDouble())
+    }
+
     fun isDuplicate(a: Item, b: Item): Boolean {
         val pa = a.preview!!
         val pb = b.preview!!
         val ham = Analyzer.hamming(pa.phash, pb.phash)
         if (ham <= DUP_HAMMING && layoutDist(pa.layout, pb.layout) < DUP_LAYOUT) return true
+        val dt = dtSeconds(a, b)
+        if (dt != null && dt <= BURST_SECONDS && ham <= 20 &&
+            (ham <= 12 || layoutDistNorm(pa.layout, pb.layout) < 0.12)) return true
         val c = cos(a, b)
         return c != null && c >= DUP_COS && ham <= 16
     }
@@ -54,7 +85,11 @@ object Grouping {
         val c = cos(a, b)
         // Gruplar geçişli birleştiği için yalnız özellik benzerliği zincirleme birleşmeye yol açar;
         // renk düzeni veya yapı da bir ölçüde uyuşmalı.
-        return if (c != null) c >= SCENE_COS && (lay < 0.15 || ham <= 22) else ham <= 14 && lay < 0.06
+        if (c != null) return c >= SCENE_COS && (lay < 0.15 || ham <= 22)
+        if (ham <= 14 && lay < 0.06) return true
+        // Aynı yerde birkaç dakika içinde farklı kadraj (yakın/uzak): renk düzeni yakın olmalı.
+        val dt = dtSeconds(a, b)
+        return dt != null && dt <= SCENE_SECONDS && lay < 0.09 && ham <= 32
     }
 
     private fun groups(items: List<Item>, pred: (Item, Item) -> Boolean): Map<Long, Long> {
