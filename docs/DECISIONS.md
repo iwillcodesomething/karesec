@@ -57,6 +57,8 @@ Kod lisansı ile ağırlık lisansı ayrı denetlendi. Ağırlıklar repoya konm
 | MobileNetV2 | 13,3 MB | ~52 ms | ~8–12 ms | ~47–55 MB |
 | YuNet | 0,2 MB | ~75 ms | ~15–24 ms | — |
 
+GitHub Actions macOS çalıştırıcısında (Apple Silicon, `karesec bench`, 14 Ara 2026): MobileNetV2 görüntü başına ~12 ms, YuNet ~20 ms. Bu bir CI sanal makinesidir; MacBook Air M4 ölçümü bekliyor.
+
 Deneme klasöründe (61 sentetik kare, 40 ayrıntı) bir tam tur modellerle ~12 sn, modelsiz ~10 sn sürdü; ilk öneri ~3 sn'de geldi. Bu sayılar Google Fotoğraflar ağ gecikmesini içermez. Mac'te `karesec bench` ile ölçülebilir; CI macOS işi (çalıştırıcı varsa) her commit'te `bench` çıktısını kaydeder.
 
 ## 8. Dışa aktarma
