@@ -61,6 +61,130 @@ def _flat_fraction(gray: np.ndarray, block=8) -> float:
     return float((tiles.std(axis=(1, 3)) < 1.5).mean())
 
 
+# --- Android motoruyla (Kotlin Analyzer) aynı tanımlı ölçüler. Eşlik testi bunları karşılaştırır. ---
+
+def gray_k(rgb: np.ndarray) -> np.ndarray:
+    """Kotlin Rgb.gray(): 0.299R + 0.587G + 0.114B, yarım yukarı yuvarlanmış (float32)."""
+    f = rgb.astype(np.float32)
+    v = np.float32(0.299) * f[..., 0] + np.float32(0.587) * f[..., 1] + np.float32(0.114) * f[..., 2]
+    return np.floor(v + np.float32(0.5)).astype(np.float32)
+
+
+def _reflect_idx(n: int, pad: int) -> np.ndarray:
+    idx = np.arange(-pad, n + pad)
+    idx = np.where(idx < 0, -idx, idx)
+    idx = np.where(idx >= n, 2 * n - 2 - idx, idx)
+    return np.clip(idx, 0, n - 1)
+
+
+def gaussian5(g: np.ndarray) -> np.ndarray:
+    """5x5 Gauss (sigma 1.1), kenarda yansıtma; Kotlin ImageOps.gaussian5 ile aynı."""
+    sigma = 1.1
+    k = np.exp(-((np.arange(5) - 2) ** 2) / (2 * sigma * sigma))
+    k = k / k.sum()
+    h, w = g.shape
+    xi = _reflect_idx(w, 2)
+    padded = g[:, xi].astype(np.float64)
+    tmp = sum(padded[:, j:j + w] * k[j] for j in range(5)).astype(np.float32)
+    yi = _reflect_idx(h, 2)
+    padded = tmp[yi, :].astype(np.float64)
+    return sum(padded[j:j + h, :] * k[j] for j in range(5)).astype(np.float32)
+
+
+def laplacian_k(g: np.ndarray) -> np.ndarray:
+    h, w = g.shape
+    p = g[_reflect_idx(h, 1)][:, _reflect_idx(w, 1)]
+    return (p[1:-1, :-2] + p[1:-1, 2:] + p[:-2, 1:-1] + p[2:, 1:-1] - np.float32(4) * g).astype(np.float32)
+
+
+def _pctl(values, q: float) -> float:
+    if not values:
+        return 0.0
+    s = sorted(values)
+    pos = q / 100.0 * (len(s) - 1)
+    lo = int(pos)
+    hi = min(lo + 1, len(s) - 1)
+    return s[lo] + (s[hi] - s[lo]) * (pos - lo)
+
+
+def tile_variances(v: np.ndarray, n: int = 4) -> list[float]:
+    h, w = v.shape
+    out = []
+    for i in range(n):
+        for j in range(n):
+            t = v[i * h // n:(i + 1) * h // n, j * w // n:(j + 1) * w // n].astype(np.float64)
+            out.append(float((t * t).mean() - t.mean() ** 2) if t.size else 0.0)
+    return out
+
+
+def directional_sharpness(g: np.ndarray, n: int = 4) -> float:
+    """Her karoda yatay, dikey ve iki çapraz ikinci türev enerjisinin EN KÜÇÜĞÜ; karoların 85. yüzdeliği.
+
+    Hareket bulanıklığı tek yöndeki ayrıntıyı bütün karede siler; doğal sahnede dokulu karolar her yönde
+    ayrıntı taşır.
+    """
+    h, w = g.shape
+    tiles = []
+    for i in range(n):
+        for j in range(n):
+            y0, y1 = max(1, i * h // n), min(h - 1, (i + 1) * h // n)
+            x0, x1 = max(1, j * w // n), min(w - 1, (j + 1) * w // n)
+            if y1 <= y0 or x1 <= x0:
+                continue
+            c = np.float32(2) * g[y0:y1, x0:x1]
+            a = g[y0:y1, x0 - 1:x1 - 1] - c + g[y0:y1, x0 + 1:x1 + 1]
+            b = g[y0 - 1:y1 - 1, x0:x1] - c + g[y0 + 1:y1 + 1, x0:x1]
+            d1 = g[y0 - 1:y1 - 1, x0 - 1:x1 - 1] - c + g[y0 + 1:y1 + 1, x0 + 1:x1 + 1]
+            d2 = g[y0 - 1:y1 - 1, x0 + 1:x1 + 1] - c + g[y0 + 1:y1 + 1, x0 - 1:x1 - 1]
+            acc = [float((a * a).astype(np.float64).sum()), float((b * b).astype(np.float64).sum()),
+                   float((d1 * d1).astype(np.float64).sum()) / 4.0, float((d2 * d2).astype(np.float64).sum()) / 4.0]
+            tiles.append(min(acc) / ((y1 - y0) * (x1 - x0)))
+    return _pctl(tiles, 85.0)
+
+
+def noise_sigma(g: np.ndarray, n: int = 8) -> float:
+    """Gürültü (gri seviye standart sapması). Immerkær (1996) hızlı tahmini, karoların alt %20'si."""
+    h, w = g.shape
+    if w < 3 * n or h < 3 * n:
+        return 0.0
+    k = np.sqrt(np.pi / 2) / 6
+    est = []
+    for i in range(n):
+        for j in range(n):
+            y0, y1 = max(1, i * h // n), min(h - 1, (i + 1) * h // n)
+            x0, x1 = max(1, j * w // n), min(w - 1, (j + 1) * w // n)
+            if y1 <= y0 or x1 <= x0:
+                continue
+            S = lambda dy, dx: g[y0 + dy:y1 + dy, x0 + dx:x1 + dx]
+            v = (S(-1, -1) - 2 * S(-1, 0) + S(-1, 1) - 2 * S(0, -1) + 4 * S(0, 0) - 2 * S(0, 1)
+                 + S(1, -1) - 2 * S(1, 0) + S(1, 1))
+            est.append(float(k * np.abs(v).astype(np.float64).sum() / v.size))
+    return _pctl(est, 20.0)
+
+
+def preview_extras(rgb: np.ndarray) -> dict:
+    """Önizlemede seri içi temsilci seçimi için kaba ölçüler (Kotlin Preview.brightness/clipped/sharp)."""
+    g = gray_k(rgb)
+    n = g.size
+    return {
+        "brightness": round(float(g.astype(np.float64).sum()) / n / 255, 6),
+        "clipped": round(float(((g <= 8).sum() + (g >= 247).sum()) / n), 6),
+        "sharp": round(directional_sharpness(gaussian5(g)), 6),
+    }
+
+
+def central_doc_hint(rgb: np.ndarray, flat: float) -> bool:
+    """Masada çekilmiş sayfa: orta bölge (%15–%85) parlak, renksiz ve düz."""
+    h, w = rgb.shape[:2]
+    c = rgb[h * 15 // 100:h * 85 // 100, w * 15 // 100:w * 85 // 100].astype(np.int32)
+    if c.size == 0:
+        return False
+    mx, mn = c.max(axis=2), c.min(axis=2)
+    sat = np.where(mx == 0, 0.0, (mx - mn) / np.maximum(mx, 1))
+    g = gray_k(rgb)[h * 15 // 100:h * 85 // 100, w * 15 // 100:w * 85 // 100]
+    return bool((g > 200).mean() > 0.6 and sat.mean() < 0.10 and flat >= 0.3)
+
+
 def analyze_preview(path: Path, vision=None) -> dict:
     data = Path(path).read_bytes()
     rgb, width, height = load_rgb(path, 256)
@@ -73,13 +197,14 @@ def analyze_preview(path: Path, vision=None) -> dict:
     q = (rgb // 32).reshape(-1, 3).astype(np.int32)
     top_color = float(np.bincount(q[:, 0] * 64 + q[:, 1] * 8 + q[:, 2]).max() / len(q))
     screen_hint = bool(long_ratio >= 1.95 and top_color >= 0.45 and flat >= 0.2)
-    doc_hint = bool((gray > 200).mean() > 0.6 and sat.mean() < 0.12 and flat >= 0.35)
+    doc_hint = bool((gray > 200).mean() > 0.6 and sat.mean() < 0.12 and flat >= 0.35) or central_doc_hint(rgb, flat)
     out = {
         "width": width, "height": height, "aspect": round(aspect, 4),
         "phash": phash(gray), "layout": color_layout(rgb),
         "mean": (rgb.reshape(-1, 3).mean(axis=0) / 255).round(4).tolist(),
         "flat": round(flat, 4), "top_color": round(top_color, 4), "screen_hint": screen_hint, "doc_hint": doc_hint,
         "digest": hashlib.sha256(data).hexdigest(), "bytes": len(data),
+        **preview_extras(rgb),
     }
     emb = vision.embed(rgb) if vision else None
     return out, emb
@@ -139,9 +264,16 @@ def analyze_detail(path: Path, vision=None) -> tuple[dict, np.ndarray | None]:
         }
     thirds = min(np.hypot(fx - a, fy - b) for a in (1 / 3, 2 / 3) for b in (1 / 3, 2 / 3))
     p5, p95 = np.percentile(gray, [5, 95])
+    gk = gray_k(rgb)
+    gs = gaussian5(gk)
     out = {
         "width": width, "height": height, "aspect": round(width / height, 4),
         "sharpness": round(sharp, 2),
+        # Gürültü Laplace varyansını yükseltir: netlik hafif yumuşatılmış görüntüden de ölçülür.
+        "sharp_smooth": round(_pctl(tile_variances(laplacian_k(gs)), 85.0), 4),
+        # En zayıf yöndeki netlik (hareket bulanıklığı).
+        "sharp_min": round(directional_sharpness(gs), 4),
+        "noise": round(noise_sigma(gk), 4),
         "brightness": round(float(gray.mean()) / 255, 4),
         "highlights": round(float((gray >= 250).mean()), 4),
         "shadows": round(float((gray <= 5).mean()), 4),

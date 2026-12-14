@@ -38,7 +38,7 @@ Doğrulama raporu `scripts/verify.py` ile üretilir ve CI'da `verification-<işl
 
 ## Android otomatik doğrulama (CI)
 
-- `android/engine` testleri (37): ekran kuralları (Türkçe/İngilizce tarih okuma, okunamayanda tahmin uydurmama, yasaklı düğmeler, Paylaş'ın yalnız tam eşleşmede tanınması, kare tanıma, maskeleme, tarama derinlikleri) ve bütçe, derinlik yayılımı, eski tarih, tarih aralığı, ekran görüntüsü atlama, ayrık öneriler, 4–8 kare, tekrar olmaması, devam turu ve önbellek kullanımı, durdurma, boş galeri, değiştirme, sabitleme, beğenilen önerinin korunması, "Bu benim" gerekçesinin dürüstlüğü, ölçümlerde "bekliyor", bulut havuzunun her aramada örneklenmesi, "yalnız bulut" süzgeci ve boş havuz mesajı.
+- `android/engine` testleri (43; ölçüm düzeneği ve eşlik testleri dahil): ekran kuralları (Türkçe/İngilizce tarih okuma, okunamayanda tahmin uydurmama, yasaklı düğmeler, Paylaş'ın yalnız tam eşleşmede tanınması, kare tanıma, maskeleme, tarama derinlikleri) ve bütçe, derinlik yayılımı, eski tarih, tarih aralığı, ekran görüntüsü atlama, ayrık öneriler, 4–8 kare, tekrar olmaması, devam turu ve önbellek kullanımı, durdurma, boş galeri, değiştirme, sabitleme, beğenilen önerinin korunması, "Bu benim" gerekçesinin dürüstlüğü, ölçümlerde "bekliyor", bulut havuzunun her aramada örneklenmesi, "yalnız bulut" süzgeci ve boş havuz mesajı.
 - APK denetimi: INTERNET izni yok, üç model ve OpenCV kütüphanesi APK içinde.
 - Telefonda çalışma bunlarla gösterilmez; canlı deneme bekliyor.
 
@@ -173,6 +173,12 @@ Gezi tarzındaki hataların çoğu üçüncü önerinin tek kare olması: iki ge
 **Zor durum denetimi.** Sahte rulolarda bir olayın sahneleri aynı ışık/renk ailesini paylaşıyor; ton uyumu buna yaslanıyor olabilir. Bu yüzden aynı ölçüm, olay içindeki her sahnenin kendi renginde olduğu rulolarla da yapılıyor (`sharedLight = false`). v6'da: temiz gönderi 0,688, karusel oranı 0,958, olay tutarlılığı 0,835, zayıf kare sızması 0,006, tekrar kesinliği 0,998. Yani ton uyumu yardımcı oluyor ama tek dayanak değil.
 
 Her commit'te iki ruloyla çalışan alt sınır testi artık şu sınırları denetler: tekrar kesinliği ≥ 0,97, duyarlılığı ≥ 0,90, olay kesinliği ≥ 0,75, temiz gönderi ≥ 0,60, kapak temiz ≥ 0,95, karusel oranı ≥ 0,70, zayıf kare sızması ≤ 0,03, tekrar sızması 0.
+
+### Python ↔ Android eşliği
+
+İki motorun aynı girdiyle aynı kararı verdiği ortak dosyalarla denetlenir (`tests/fixtures/parity`). Kotlin testi (`ParityTest`) sahte rulolarda otomatik, gezi, dump ve tek kare aramalarından 150'şer ölçülmüş aday (40'ı ayrıntılı; biri sabitlenmiş, biri beğenilmiş, biri beğenilmemiş) ve kendi kararlarını yazar. Python testi (`tests/test_parity.py`) aynı adaylarla şunların **birebir** aynı olmasını bekler: tekrar ve sahne grupları, olaylar, ayrıntı sırası, zayıf işareti ve kusurlar, gönderiler (kareler, sıra, olay, gerekçe metni) ve yerine önerilen kare. Netlik, yönlü netlik, gürültü ve önizleme ölçüleri 8 çizilmiş görüntüde (temiz, bulanık, hareketli, karanlık, patlamış, gürültülü, belge, ekran) %0,1 toleransla karşılaştırılır. Kotlin motoru değişince Kotlin testi kırılır; dosyalar `KARESEC_PARITY_WRITE=1` ile yeniden yazılır ve Python aynı değişikliği almadan geçmez.
+
+Sınırı: pHash ve renk düzeni iki motorda farklı küçültme kodu kullandığı için aynı görüntüden birkaç bit farklı çıkabilir; eşlik karar katmanında ve yeni ölçülerde denetlenir, bu iki özetin bit düzeyinde aynılığı denetlenmez. Python'da yalnız gün bilinen (saati olmayan) karelerde her gün ayrı olaydır ve seri çekim penceresi uygulanmaz.
 
 ## Canlı deneme protokolü (ilk kullanıcı)
 

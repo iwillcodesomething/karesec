@@ -1,0 +1,74 @@
+{
+    "clean": {
+        "sharp_smooth": 72.3479300349253,
+        "sharp_min": 9.10521637490858,
+        "noise": 2.503423778257182,
+        "p_brightness": 0.2966385186887255,
+        "p_clipped": 0.0,
+        "p_sharp": 9.10521637490858,
+        "doc_hint": false
+    },
+    "blur": {
+        "sharp_smooth": 23.34284751772076,
+        "sharp_min": 3.14656184874867,
+        "noise": 2.435708681837766,
+        "p_brightness": 0.40381497651143794,
+        "p_clipped": 0.0,
+        "p_sharp": 3.14656184874867,
+        "doc_hint": false
+    },
+    "motion": {
+        "sharp_smooth": 29.378484262977572,
+        "sharp_min": 1.863933065731363,
+        "noise": 2.4794296171371744,
+        "p_brightness": 0.5340960733251634,
+        "p_clipped": 0.0,
+        "p_sharp": 1.863933065731363,
+        "doc_hint": false
+    },
+    "dark": {
+        "sharp_smooth": 3.2364601963433755,
+        "sharp_min": 0.4233983106651888,
+        "noise": 2.243780448610666,
+        "p_brightness": 0.03968226613562092,
+        "p_clipped": 0.6197916666666666,
+        "p_sharp": 0.4233983106651888,
+        "doc_hint": false
+    },
+    "bright": {
+        "sharp_smooth": 84.07303607413819,
+        "sharp_min": 17.321776556009485,
+        "noise": 2.1023869913263984,
+        "p_brightness": 0.6209635416666667,
+        "p_clipped": 0.19051106770833334,
+        "p_sharp": 17.321776556009485,
+        "doc_hint": false
+    },
+    "noise": {
+        "sharp_smooth": 113.7349463041833,
+        "sharp_min": 20.345804419593364,
+        "noise": 18.366214911385452,
+        "p_brightness": 0.2970533981821895,
+        "p_clipped": 0.027750651041666668,
+        "p_sharp": 20.345804419593364,
+        "doc_hint": false
+    },
+    "doc": {
+        "sharp_smooth": 1140.1451105658637,
+        "sharp_min": 97.00812794882196,
+        "noise": 0.0,
+        "p_brightness": 0.6253242442810457,
+        "p_clipped": 0.0,
+        "p_sharp": 97.00812794882196,
+        "doc_hint": false
+    },
+    "screen": {
+        "sharp_smooth": 450.55570152273776,
+        "sharp_min": 43.88605205805837,
+        "noise": 0.0,
+        "p_brightness": 0.776642987703556,
+        "p_clipped": 0.6641949152542372,
+        "p_sharp": 43.88605205805837,
+        "doc_hint": false
+    }
+}

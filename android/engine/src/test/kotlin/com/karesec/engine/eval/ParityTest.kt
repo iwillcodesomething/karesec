@@ -1,0 +1,244 @@
+package com.karesec.engine.eval
+
+import com.karesec.engine.Analyzer
+import com.karesec.engine.Composer
+import com.karesec.engine.CropFit
+import com.karesec.engine.Detail
+import com.karesec.engine.Grouping
+import com.karesec.engine.Item
+import com.karesec.engine.MediaRef
+import com.karesec.engine.Preview
+import com.karesec.engine.Request
+import com.karesec.engine.Rgb
+import com.karesec.engine.Search
+import com.karesec.engine.Style
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.boolean
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.double
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.long
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
+import java.awt.image.BufferedImage
+import java.io.File
+import java.time.ZoneId
+import java.util.TimeZone
+import javax.imageio.ImageIO
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+/**
+ * Python ↔ Kotlin eşliği. Ortak dosyalar `tests/fixtures/parity/` altındadır:
+ *  - `case-(tarz).json`: bir aramanın ölçülmüş adayları ve Kotlin motorunun kararları (gruplar, olaylar,
+ *    ayrıntı sırası, kusurlar, gönderiler, yerine kare). Python testi aynı girdilerle aynı kararları bekler.
+ *  - `measure.json` ve `img` klasöründeki PNG dosyaları: aynı görüntülerde netlik/gürültü/pozlama ölçüleri (toleranslı).
+ * Kotlin motoru değişince bu test kırılır; `KARESEC_PARITY_WRITE=1` ile dosyalar yeniden yazılır ve
+ * Python motoru da aynı değişikliği almadan Python testi geçmez.
+ */
+class ParityTest {
+    private val dir = File("../../tests/fixtures/parity")
+    private val json = Json { prettyPrint = false }
+
+    private data class Case(val name: String, val seed: Int, val style: Style)
+
+    private val cases = listOf(
+        Case("auto", 1, Style.AUTO), Case("trip", 2, Style.TRIP),
+        Case("dump", 3, Style.DUMP), Case("single", 4, Style.SINGLE),
+    )
+
+    private fun styleName(s: Style) = s.name.lowercase()
+
+    // ---------- dışa aktarma ----------
+
+    private fun hex(v: Long) = java.lang.Long.toHexString(v).padStart(16, '0')
+    private fun floats(a: FloatArray) = JsonArray(a.map { JsonPrimitive(it) })
+
+    private fun itemJson(x: Item): JsonObject = buildJsonObject {
+        put("id", x.id.toString())
+        put("taken_ms", x.ref.takenMs?.let { JsonPrimitive(it) } ?: JsonNull)
+        put("bucket", x.ref.bucket?.let { JsonPrimitive(it) } ?: JsonNull)
+        put("scope", x.scope)
+        put("pinned", x.pinned); put("liked", x.liked); put("disliked", x.disliked)
+        val p = x.preview!!
+        putJsonObject("p") {
+            put("phash", hex(p.phash)); put("layout", floats(p.layout)); put("flat", p.flat)
+            put("screen_hint", p.screenHint); put("doc_hint", p.docHint); put("faces", p.faces)
+            put("brightness", p.brightness); put("clipped", p.clipped); put("sharp", p.sharp)
+        }
+        x.detail?.let { d ->
+            putJsonObject("d") {
+                put("phash", hex(d.phash)); put("layout", floats(d.layout))
+                put("sharpness", d.sharpness); put("sharp_smooth", d.sharpSmooth); put("sharp_min", d.sharpMin)
+                put("noise", d.noise); put("brightness", d.brightness); put("highlights", d.highlights)
+                put("shadows", d.shadows); put("contrast", d.contrast); put("range", d.range)
+                put("colorfulness", d.colorfulness); put("faces", d.faces); put("face_ratio", d.faceRatio)
+                put("scale", d.scale)
+                putJsonObject("crops") {
+                    for ((k, c) in d.crops) putJsonObject(k) { put("detail_kept", c.detailKept); put("faces_inside", c.facesInside) }
+                }
+            }
+        }
+    }
+
+    private fun decide(items: List<Item>, request: Request): JsonObject {
+        val style = request.style
+        val scored = Composer.scorePool(items, request)
+        val posts = Composer.buildPosts(items, request)
+        return buildJsonObject {
+            putJsonObject("dup") { for ((k, v) in Grouping.duplicateGroups(items)) put(k.toString(), v.toString()) }
+            putJsonObject("scene") { for ((k, v) in Grouping.sceneGroups(items)) put(k.toString(), v.toString()) }
+            putJsonObject("events") { for ((k, v) in Grouping.events(items, style)) put(k.toString(), v) }
+            putJsonArray("detail_order") { for (x in Search.detailOrderFor(items, request)) add(JsonPrimitive(x.id.toString())) }
+            putJsonObject("weak") { for (s in scored) put(s.id.toString(), s.weak) }
+            putJsonObject("flaws") { for (s in scored) put(s.id.toString(), JsonArray(s.flaws.map { JsonPrimitive(it) })) }
+            putJsonArray("posts") {
+                for (p in posts) add(buildJsonObject {
+                    put("id", p.id); put("ids", JsonArray(p.ids.map { JsonPrimitive(it.toString()) }))
+                    put("kind", p.kind); put("event", p.event); put("event_label", p.eventLabel)
+                    put("reasons", JsonArray(p.reasons.map { JsonPrimitive(it) }))
+                })
+            }
+            putJsonArray("replacement") {
+                for ((i, p) in posts.withIndex()) for (pos in listOf(0, p.ids.size - 1).distinct()) {
+                    val r = Composer.replacement(items, request, p, pos)
+                    add(buildJsonObject { put("post", i); put("position", pos); put("id", r?.toString()?.let { JsonPrimitive(it) } ?: JsonNull) })
+                }
+            }
+        }
+    }
+
+    private fun sampleItems(c: Case): List<Item> {
+        val roll = Roll(c.seed, ZoneId.of("UTC"))
+        val (session, _) = Eval.search(roll, c.style, c.seed * 10)
+        val all = session.items.values.filter { it.preview != null }
+        val detailed = all.filter { it.detail != null }
+        val rest = all.filter { it.detail == null }
+        val step = maxOf(1, rest.size / 110)
+        val picked = (detailed + rest.filterIndexed { i, _ -> i % step == 0 }.take(110)).sortedBy { it.id }
+        // Tercih yollarını da sına: bir sabitlenen, bir beğenilen, bir beğenilmeyen kare.
+        val det = picked.filter { it.detail != null }
+        if (det.size >= 6) { det[1].pinned = true; det[3].liked = true; det[5].disliked = true }
+        return picked
+    }
+
+    private fun measureImages(): List<Pair<String, Rgb>> {
+        val roll = Roll(5, ZoneId.of("UTC"))
+        val out = ArrayList<Pair<String, Rgb>>()
+        val wanted = listOf<Pair<String, (Truth) -> Boolean>>(
+            "clean" to { it.kind == "photo" && it.clean }, "blur" to { it.defect == "blur" },
+            "motion" to { it.defect == "motion" }, "dark" to { it.defect == "dark" },
+            "bright" to { it.defect == "bright" }, "noise" to { it.defect == "noise" },
+            "doc" to { it.kind == "doc" }, "screen" to { it.kind == "screen" },
+        )
+        for ((name, pred) in wanted) {
+            val ref = roll.refs.first { pred(roll.truth.getValue(it.id)) }
+            out.add(name to roll.render(ref, 128))
+        }
+        return out
+    }
+
+    private fun measureJson(img: Rgb): JsonObject {
+        val p = Analyzer.preview(img, img.w, img.h)
+        val d = Analyzer.detail(img, emptyList())
+        return buildJsonObject {
+            put("sharp_smooth", d.sharpSmooth); put("sharp_min", d.sharpMin); put("noise", d.noise)
+            put("p_brightness", p.brightness); put("p_clipped", p.clipped); put("p_sharp", p.sharp)
+            put("doc_hint", p.docHint)
+        }
+    }
+
+    @Test
+    fun writeFixtures() {
+        if (System.getenv("KARESEC_PARITY_WRITE") == null) return
+        TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
+        dir.mkdirs()
+        for (c in cases) {
+            val items = sampleItems(c)
+            val request = Request(style = c.style)
+            val obj = buildJsonObject {
+                put("style", styleName(c.style)); put("details", request.details)
+                put("items", JsonArray(items.map { itemJson(it) }))
+                put("expect", decide(items, request))
+            }
+            File(dir, "case-${c.name}.json").writeText(json.encodeToString(JsonElement.serializer(), obj) + "\n")
+        }
+        val img = File(dir, "img").also { it.mkdirs() }
+        val m = buildJsonObject {
+            for ((name, rgb) in measureImages()) {
+                val bi = BufferedImage(rgb.w, rgb.h, BufferedImage.TYPE_INT_RGB)
+                for (y in 0 until rgb.h) for (x in 0 until rgb.w) bi.setRGB(x, y, rgb.px[y * rgb.w + x] and 0xFFFFFF)
+                ImageIO.write(bi, "png", File(img, "$name.png"))
+                put(name, measureJson(rgb))
+            }
+        }
+        File(dir, "measure.json").writeText(Json { prettyPrint = true }.encodeToString(JsonElement.serializer(), m) + "\n")
+    }
+
+    // ---------- doğrulama: Kotlin motoru ortak dosyalardaki kararları hâlâ veriyor mu ----------
+
+    private fun floatsOf(e: JsonElement) = e.jsonArray.map { it.jsonPrimitive.double.toFloat() }.toFloatArray()
+    private fun unhex(s: String) = java.lang.Long.parseUnsignedLong(s, 16)
+
+    private fun itemOf(o: JsonObject): Item {
+        val p = o.getValue("p").jsonObject
+        val ref = MediaRef(
+            id = o.getValue("id").jsonPrimitive.long,
+            takenMs = (o["taken_ms"] as? JsonPrimitive)?.takeIf { it !is JsonNull }?.long,
+            bucket = (o["bucket"] as? JsonPrimitive)?.takeIf { it !is JsonNull }?.content,
+        )
+        val item = Item(ref, o.getValue("scope").jsonPrimitive.content)
+        item.pinned = o.getValue("pinned").jsonPrimitive.boolean
+        item.liked = o.getValue("liked").jsonPrimitive.boolean
+        item.disliked = o.getValue("disliked").jsonPrimitive.boolean
+        item.preview = Preview(
+            width = 0, height = 0, aspect = 1.0, phash = unhex(p.getValue("phash").jsonPrimitive.content),
+            layout = floatsOf(p.getValue("layout")), flat = p.getValue("flat").jsonPrimitive.double, topColor = 0.0,
+            screenHint = p.getValue("screen_hint").jsonPrimitive.boolean, docHint = p.getValue("doc_hint").jsonPrimitive.boolean,
+            faces = p.getValue("faces").jsonPrimitive.int, brightness = p.getValue("brightness").jsonPrimitive.double,
+            clipped = p.getValue("clipped").jsonPrimitive.double, sharp = p.getValue("sharp").jsonPrimitive.double,
+        )
+        (o["d"] as? JsonObject)?.let { d ->
+            fun n(k: String) = d.getValue(k).jsonPrimitive.double
+            item.detail = Detail(
+                width = 0, height = 0, aspect = 1.0, sharpness = n("sharpness"), sharpSmooth = n("sharp_smooth"),
+                sharpMin = n("sharp_min"), noise = n("noise"), brightness = n("brightness"), highlights = n("highlights"),
+                shadows = n("shadows"), contrast = n("contrast"), range = n("range"), colorfulness = n("colorfulness"),
+                faces = d.getValue("faces").jsonPrimitive.int, faceRatio = n("face_ratio"),
+                scale = d.getValue("scale").jsonPrimitive.content, focus = floatArrayOf(0.5f, 0.5f), focusKind = "ayrıntı",
+                thirdsDist = 0.0,
+                crops = d.getValue("crops").jsonObject.mapValues { (_, c) ->
+                    val co = c.jsonObject
+                    CropFit(FloatArray(4), 0.0, co.getValue("detail_kept").jsonPrimitive.double, co.getValue("faces_inside").jsonPrimitive.boolean)
+                },
+                phash = unhex(d.getValue("phash").jsonPrimitive.content), layout = floatsOf(d.getValue("layout")),
+            )
+        }
+        return item
+    }
+
+    @Test
+    fun kotlinMatchesSharedFixtures() {
+        TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
+        for (c in cases) {
+            val f = File(dir, "case-${c.name}.json")
+            val obj = Json.parseToJsonElement(f.readText()).jsonObject
+            val items = obj.getValue("items").jsonArray.map { itemOf(it.jsonObject) }
+            val request = Request(style = Style.valueOf(obj.getValue("style").jsonPrimitive.content.uppercase()),
+                details = obj.getValue("details").jsonPrimitive.int)
+            val expect = obj.getValue("expect").jsonObject
+            val got = decide(items, request)
+            for (k in expect.keys) assertEquals(expect.getValue(k), got.getValue(k), "${c.name}: $k farklı (KARESEC_PARITY_WRITE=1 ile yeniden yaz, Python'u da güncelle)")
+        }
+    }
+}

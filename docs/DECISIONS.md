@@ -68,18 +68,25 @@ Başarı, kullanıcının paylaşmak istediği gönderiye az işlemle ulaşması
 - **İstek tipleri:** varsayılan, dump, gezi, ben, tek fotoğraf, konu/tarih. Uzun anket yok.
 - **Bütçe:** varsayılan 400 önizleme, 40 ayrıntı, 3 öneri (üst sınır 500/50/3). Bunlar başlangıç değerleridir, kalite garantisi değildir.
 - **Örnekleme:** derinlik örneklenebilen her kaynağın kaydırılabilir yüksekliği 8 dilime bölünür; her dilimde rastgele (iş başına tohumlu) bir noktadan küçük bir grup alınır. Kaynaklar dönüşümlü işlenir ve önizleme bütçesi dilimlere eşit paylaştırılır (dilim başına en az 8). “Daha eski” isteğinde ilk %35 atlanır.
-- **Kademeli:** her dilimden sonra birkaç ayrıntılı inceleme ve öneri güncellemesi; ilk öneri erken gelir. Ayrıntı bütçesi olaylara ve sahnelere dönüşümlü dağıtılır, her tekrar grubundan yalnız bir temsilci incelenir.
+- **Kademeli:** yalnız ilk iki dilimden sonra küçük bir ayrıntı payı (bütçenin ~1/8'i) erken öneri için harcanır; bütçenin çoğu bütün adaylar görüldükten sonra harcanır. Her tekrar grubundan bir temsilci incelenir; temsilci önizlemede en net ve pozlaması aşırı olmayan karedir.
+- **Odaklı ayrıntı bütçesi:** olaylar farklı sahne sayısına göre sıralanır, bütçe önce en umutlu birkaç olaya (olay başına ~10 ayrıntı) yoğunlaşır, sonra kalanlara. İnce dağıtılınca hiçbir olayda 4 güçlü ve farklı kare birikmiyordu (ölçüm: EVALUATION.md, v3).
 - **Sonraki tur:** önceki turda bakılan kareler yeni işe “taşınır”, yeniden indirilmez ve bütçeden düşmez; sabitlenen kareler korunur.
 
 ## 5. Ölçümler ve puanlama
 - **Önizleme (≤256 px):** bayt özeti, pHash, 4×4 Lab renk düzeni, düz alan oranı, baskın renk oranı, en-boy. Ekran görüntüsü/belge yalnız **ipucu**; kullanıcı “ekran görüntüsü/belge” istemediyse ayrıntı bütçesi harcanmaz. Netlik kararı verilmez.
 - **Ayrıntı (≤1024 px analiz):** 4×4 karonun Laplace varyansının 85. yüzdeliği (arka planı bulanık portreyi cezalandırmamak için), parlaklık, uç tonlar, kontrast, ton aralığı, renk zenginliği, yüz varlığı/boyutu, odak noktası, 4:5 ve 1:1 kırpmada korunan ayrıntı.
-- **Puan:** havuz içi yüzdelikler (netlik 0,35, pozlama 0,25, ton aralığı 0,15, renk 0,10, kırpma uyumu 0,15) + beğeni/beğenmeme/zevk benzerliği. Mutlak eşik yok. “Zayıf” = hem kalite hem netlikte havuzun alt çeyreği.
+- **Netlik ve gürültü (0.5):** Laplace varyansı gürültüyle şişer. Bu yüzden netlik hafif yumuşatılmış görüntüden de ölçülür ve en zayıf yöndeki ikinci türev enerjisi (hareket bulanıklığı) ayrıca tutulur; gürültü Immerkær (1996) yöntemiyle tahmin edilir.
+- **Kusurlar (ölçülen, hüküm değil):** gürültülü (turun ortancasının 2 katı ve en az 5 gri seviye), bulanık (aynı serinin en net karesinin %45'inin altında ya da yönlü netlik turun ortancasının %30'unun altında), karanlık, patlamış (mutlak uçlar ya da aynı serinin daha iyi pozlanmış eşine göre). Kusurlu kare zayıf sayılır ve sete girmez; gerekçede sayısı söylenir.
+- **Puan:** havuz içi yüzdelikler (netlik 0,40, pozlama 0,25, ton aralığı 0,10, renk 0,10, kırpma uyumu 0,15) − kusur başına 0,35 + beğeni/beğenmeme/zevk benzerliği. Mutlak kalite eşiği yok. “Zayıf” = ölçülen kusur, ya da hem kalite hem netlikte havuzun alt çeyreği.
+- **Ton uyumu (0.5):** olay içinde ortanca tondan (4×4 renk düzeninin ortalaması) olayın kendi yayılımının 3 katından uzak kare sete alınmaz (aynı saatlerde çekilmiş ilgisiz kare olabilir); gerekçede söylenir. Dump bilerek çeşitli olduğu için uygulanmaz. Ortak ışığı olmayan zor senaryoda da ölçülür.
 - **Gerekçeler** yalnız ölçülen şeyi söyler (“bu turda incelenen 40 karenin netlik ölçümünde üst %10”). “Arşivin en iyisi” gibi iddia yok. İnsanların çekiciliği veya bedeni puanlanmaz; yüz modeli yalnız yüz var mı ve ne kadar büyük sorusuna yanıt verir.
 
 ## 6. Gruplama eşikleri (kalibre edilmedi)
 - Tekrar: aynı bayt özeti; ya da pHash Hamming ≤ 6 ve renk düzeni uzaklığı < 0,10; ya da özellik kosinüsü ≥ 0,96 ve Hamming ≤ 16.
-- Sahne: özellik kosinüsü ≥ 0,86 **ve** (renk düzeni < 0,15 veya Hamming ≤ 22); model yoksa Hamming ≤ 14 ve renk düzeni < 0,06. Gruplar geçişli birleştiği için yalnız özellik benzerliğine dayanmak zincirleme birleşme üretti (sentetik verilerle gözlendi); ek koşul bu yüzden var.
+- Seri çekim (0.5): 30 saniye içinde, Hamming ≤ 20 ve (Hamming ≤ 12 ya da pozlamadan bağımsız renk düzeni farkı < 0,12). Karanlık veya patlamış seri karesi temiz eşiyle aynı gruba girer. Yalnız gün biliniyorsa (saat yoksa) uygulanmaz.
+- Sahne: özellik kosinüsü ≥ 0,86 **ve** (renk düzeni < 0,15 veya Hamming ≤ 22); model yoksa Hamming ≤ 14 ve renk düzeni < 0,06, ya da 3 dakika içinde renk düzeni < 0,09 ve Hamming ≤ 32 (aynı yerde yakın/uzak kadraj). Gruplar geçişli birleştiği için yalnız özellik benzerliğine dayanmak zincirleme birleşme üretti (sentetik verilerle gözlendi); ek koşul bu yüzden var.
+- Olay (0.5): takvim günü yerine zaman boşluğu. Kareler saat sırasına dizilir, 3 saatten uzun boşlukta yeni olay başlar; gece yarısını geçen akşam bölünmez, aynı gündeki sabah ve akşam ayrılır. Gezi tarzında en az 4 karelik olaylar aralarında 36 saatten az boşluk varsa zincirlenir. Eski yöntem (aynı gün, gezide en çok 1 gün boşlukla günleri birleştirme) aylarca ayrı olayları tek geziye topluyordu (gezi kesinliği 0,21).
+- Python ve Android motorları aynı kararları verir; ortak test dosyalarıyla denetlenir (`tests/fixtures/parity`, EVALUATION.md).
 - Sahne tekrarı setten tamamen dışlanmaz, cezalandırılır (aynı sahneden en çok 4 kare).
 - Bu değerler gerçek arşivlerle kalibre edilmedi; canlı denemeden sonra gözden geçirilecek.
 
