@@ -1,33 +1,41 @@
-# Doğrulama ve kullanıcı değerlendirmesi
+# Değerlendirme
 
-## Tekrarlanabilir kanıt
+Ana soru: **Kullanıcıya ne kadar az işlemle paylaşmak istediği bir gönderi buldum?**
 
-`python scripts/verify.py` pytest'i çalıştırır; kod/static/test dosyalarının SHA-256 manifestini, kaynak özetini, Python/paket sürümlerini, test sonucunu ve `GITHUB_SHA` commit'ini rapora ekler. GitHub Actions `verification-<commit>` artifact'i aynı commit'in kanıtıdır. CI ayrıca yerel Chromium arayüz testi çalıştırır. Başka commit'in sonucu taşınmaz; commit'e ait Actions durumu kontrol edilmelidir.
+Kalite puanı paylaşılabilirliğin kanıtı değildir. Aşağıdaki kullanıcı ölçümleri ancak gerçek kişilerin kendi arşivleriyle yaptığı denemeden gelir. Deneme yapılmadığı için hepsi **bekliyor**.
 
-Yerel geliştirmede başlangıçta 14 çekirdek/API testi geçti. Sonraki değişikliklerin geçerli sonucu, en son CI artifact'i veya yeniden çalıştırılan rapordur. Yerel tarayıcı testi, Chromium ortam engeli nedeniyle atlanır. Atlanan test başarı diye sayılmaz.
+## Kullanıcı ölçümleri
 
-Test kapsamı: tekrarlar, bütçe, tarih/bilinmeyen tarih, sabit koruma ve sıra, yeniden başlatma/iptal/devam, önbellek tekrar kullanım/taşma, 401/403/429/ağ ve bozuk dosya, ZIP sırası/kırpma/metadata, olay bütünlüğü, kaynak host denetimi, yerel servis CSRF/Origin/Host. Sentetik test verileri geçici dizinde üretilir; üretim arayüzüne sahte öneri olarak yüklenmez.
+| Ölçüm | Nasıl toplanır | Sonuç |
+|---|---|---|
+| İlk öneriye kadar geçen süre | Uygulama ölçer (`karesec report`) | bekliyor |
+| Kabul edilen gönderi oranı | “Bunu sevdim” / gösterilen öneri | bekliyor |
+| Kabule kadar tur sayısı | Uygulama ölçer | bekliyor |
+| Kabul edilen gönderide değiştirilen fotoğraf sayısı | Uygulama ölçer | bekliyor |
+| Tur başına önizleme, ayrıntı, aktarılan veri | Uygulama ölçer | bekliyor |
+| “Bunu gerçekten paylaşır mıydın?” | Kullanıcıya sorulur (evet/hayır) | bekliyor |
+| Önerilerin birbirinden farklı bulunması | Kullanıcıya sorulur | bekliyor |
+| Rastgele seçime karşı tercih | Aynı turdan rastgele kurulmuş setle kör karşılaştırma | bekliyor |
 
-## Gerçek kullanıcı değerlendirmesi
+`karesec report` yalnız sayılar üretir; fotoğraf, bağlantı veya isim içermez. Kullanıcı isterse bu çıktıyı paylaşır.
 
-| Ölçüt | Sonuç |
-|---|---|
-| Gerçek hesapta ilk öneriye kadar geçen süre | Bekliyor |
-| İncelenen gerçek önizleme/ayrıntı sayısı | Bekliyor |
-| Toplam aktarılan veri (tarayıcı dahil) | Bekliyor |
-| En az bir öneri paylaşılmaya değer mi? | Bekliyor |
-| Kabul edilene kadar gereken tur | Bekliyor |
-| Kullanıcının değiştirdiği kare sayısı | Bekliyor |
-| Gerçek cihaz CPU/RAM ve işlem süresi | Bekliyor |
-| Yerel model indirme boyutu | Model yok; 0 byte |
+## Otomatik doğrulama (her commit, CI)
 
-## Canlı test protokolü
+Bunlar yazılımın doğru çalıştığını gösterir; önerilerin beğenileceğini göstermez.
 
-1. Test edilen commit, işletim sistemi, RAM/CPU ve tarih aralığı yerel olarak kaydedilir; özel fotoğraf bağlantıları rapora eklenmez.
-2. Ayrı profilde kullanıcı kendi girişini yapar; küçük bütçeyle kaynak doğruluğu ve geri dönüş kontrol edilir. 400/40 varsayılanına ancak bu geçtikten sonra çıkılır.
-3. Gerçek ilk öneri süresi ve sayaçlar kaydedilir. Uygulamanın byte sayacının tarayıcı trafiğini kapsamadığı özellikle belirtilir. Tam ölçüm için işletim sistemi ağ sayacıyla karşılaştırılır.
-4. Kullanıcıya “Bunlardan birini paylaşır mıydın?” sorulur. Evet/hayır, kabul edilen öneri, tur ve değiştirilen kare sayısı tutulur. Teknik görüntü puanı kabul yerine geçmez.
-5. Aynı tarih/konu isteği ve önbellekle tekrar turu yapılır; gereksiz indirmeler, sabitlerin korunması, 4:5 kırpma ve ZIP sırası kontrol edilir.
-6. CAPTCHA/engelde durulur. Başarısızlığa rağmen başarı yazılmaz. Hesap fotoğrafları/profil/loglar CI'a aktarılmaz.
+- Tekrar ve sahne gruplama, ekran görüntüsü ipucu, netliğin önizlemeden değil ayrıntıdan ölçülmesi
+- Bütçe aşılmaması ve örneklemenin yalnız en yeni kareler olmaması
+- Tarih aralığına uyum
+- Sabitlenen karenin düzenlemede ve yeni turda korunması
+- Kesintiden sonra sürdürme, yeniden indirme olmaması
+- Önbellek sınırı ve temizleme, bozuk indirmenin önbelleğe alınmaması
+- 401/403/429/ağ/bozuk görüntü hatalarının ayrı ele alınması ve “incelendi” sayılmaması
+- Dışa aktarma dosyaları, sıra, kırpma oranı, EXIF olmaması, büyütme olmaması
+- Gerçek modellerle (MobileNetV2, YuNet) çıkarım
+- API güvenliği (Host, Origin, belirteç) ve gerçek tarayıcıyla uçtan uca arayüz akışı (deneme klasörüyle)
 
-Hedefler deneysel; süre/kalite eşiği henüz kalibre edilmedi. “Arşivin en iyileri” iddiası yok.
+Doğrulama raporu `scripts/verify.py` ile üretilir ve CI'da `verification-<işletim sistemi>-<commit>` adıyla saklanır.
+
+## Canlı deneme protokolü (ilk kullanıcı)
+
+[STATUS.md](STATUS.md) içindeki adımlar. İlk deneme sonucu bu dosyaya, tarihiyle ve “tek kullanıcı, tek arşiv” notuyla eklenecek; genelleme yapılmayacak.

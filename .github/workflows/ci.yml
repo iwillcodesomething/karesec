@@ -1,10 +1,16 @@
-name: Verify local prototype
+name: Doğrulama
 on: [push, pull_request, workflow_dispatch]
 permissions:
   contents: read
 jobs:
   test:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-14]  # macos-14 = Apple Silicon (M serisi)
+    runs-on: ${{ matrix.os }}
+    env:
+      KARESEC_MODEL_HOME: ${{ github.workspace }}/.ci-models
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -12,19 +18,33 @@ jobs:
           python-version: '3.12'
           cache: pip
       - run: pip install -e '.[test]'
-      - run: python -m playwright install --with-deps chromium
+      - name: Yerel modeller (sabit sürüm, SHA-256 doğrulamalı)
+        uses: actions/cache@v4
+        with:
+          path: .ci-models/models
+          key: models-opencv-zoo-48b10fa5
+      - run: python -m karesec --home "$KARESEC_MODEL_HOME" models install
+      - run: python -m karesec --home "$KARESEC_MODEL_HOME" bench -n 10
+      - name: Chromium (Ubuntu)
+        if: runner.os == 'Linux'
+        run: python -m playwright install --with-deps chromium
+      - name: Chromium (macOS)
+        if: runner.os == 'macOS'
+        run: python -m playwright install chromium
       - run: python scripts/verify.py
         env:
-          KARESEC_REPORT: verification.json
+          KARESEC_REPORT: verification-${{ matrix.os }}.json
           KARESEC_BROWSER_TEST: "1"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: verification-${{ github.sha }}
-          path: verification.json
+          name: verification-${{ matrix.os }}-${{ github.sha }}
+          path: verification-${{ matrix.os }}.json
           if-no-files-found: error
-      - run: pip wheel --no-deps . -w dist
-      - uses: actions/upload-artifact@v4
+      - if: runner.os == 'Linux'
+        run: pip wheel --no-deps . -w dist
+      - if: runner.os == 'Linux'
+        uses: actions/upload-artifact@v4
         with:
           name: karesec-wheel-${{ github.sha }}
           path: dist/*.whl
