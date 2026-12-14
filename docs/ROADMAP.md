@@ -30,7 +30,10 @@
 - [ ] Galaxy'de favoriler alanının doğrulanması, arama süresi ve pil ölçümü
 - [ ] Konu araması (ör. "deniz"): yalnız yerel ve ölçülebilir bir yöntem bulunursa
 
-## Aşama 5 — Buluttan çekme (gerekçe: DECISIONS.md §0)
+## Aşama 5 — Buluttan çekme
+
+Güncel ve yönetilen plan: [BULUT-ERISIM-PLANI.md](BULUT-ERISIM-PLANI.md). Aşağıdaki A maddesi tamamlandı; yeni ana yol erişilebilirlik sürücüsüdür (plan §2.6, §3).
+
 
 Google 2025'ten beri bulut arşivini kullanıcı seçimi olmadan okumaya izin vermiyor. Yollar en az sürtünmeden en çok kuruluma doğru sıralı:
 
