@@ -56,4 +56,4 @@ def test_real_models_embed_and_faces(real_models):
     assert a.shape == (1280,) and abs(np.linalg.norm(a) - 1) < 1e-3
     assert float(a @ b) > float(a @ c)
     assert real_models.faces(scene(2)) == [] or isinstance(real_models.faces(scene(2)), list)
-    assert real_models.version == "rules-0.2+mnv2+yunet"
+    assert real_models.version == "rules-0.4+mnv2+yunet"
