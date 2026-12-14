@@ -217,6 +217,7 @@ object Composer {
                     avail = avail.filter { it.scene !in usedScenes || it.item.pinned }
                     if (avail.isEmpty()) break
                 }
+                var toneOut = 0
                 var strong = avail.filter { !it.weak || it.item.pinned }
                 if (strong.isEmpty()) break
                 // Renk/ışık ailesi: olayın ortanca tonundan çok uzak kare (aynı saatlerde çekilmiş ilgisiz
@@ -227,7 +228,7 @@ object Composer {
                 if (style != Style.DUMP && strong.size >= MIN_CAROUSEL) {
                     val limit = maxOf(TONE_OUTLIER * spread, TONE_FLOOR)
                     val kept = strong.filter { it.item.pinned || toneDist(tone(it), center) <= limit }
-                    if (kept.isNotEmpty()) strong = kept
+                    if (kept.isNotEmpty()) { toneOut = strong.size - kept.size; strong = kept }
                 }
                 val cover = strong.maxWith(compareBy<Scored> { it.item.pinned }.thenBy { it.score + 0.3 * it.fit })
                 var chosen = arrayListOf(cover)
@@ -264,6 +265,14 @@ object Composer {
                 val dupRemoved = ordered.sumOf { removed[it.dup] ?: 0 }
                 val label = Grouping.describeEvent(key, ordered.map { it.item })
                 val rs = reasons(ordered[0], ordered, label, dupRemoved, pool.size, meActive, style).toMutableList()
+                if (style != Style.SINGLE && style != Style.DUMP) {
+                    val flawCount = LinkedHashMap<String, Int>()
+                    for (m in avail) if (!m.item.pinned) for (f in m.flaws) flawCount[f] = (flawCount[f] ?: 0) + 1
+                    val flawed = avail.count { it.flaws.isNotEmpty() && !it.item.pinned }
+                    if (flawed > 0) rs.add("Bu olaydan ayrıntılı incelenen $flawed kare ölçülen teknik kusur nedeniyle alınmadı (" +
+                        flawCount.entries.joinToString(", ") { "${it.value} ${it.key}" } + ").")
+                    if (toneOut > 0) rs.add("$toneOut kare, olayın diğer karelerinden ışık ve renk olarak çok farklı ölçüldüğü için alınmadı; aynı olaydan olmayabilir.")
+                }
                 if (ids.size == 1 && style != Style.SINGLE) {
                     rs.add("Tek kare öneriliyor: bu olayda 4 kareyi tamamlayacak kadar güçlü ve birbirinden farklı aday yoktu.")
                 }
