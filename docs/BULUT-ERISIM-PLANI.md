@@ -131,6 +131,7 @@ Picker API puanda eşit, ama "C — cihazda/dış API yok" ölçütü Ekrem içi
 
 ## 4. Açık sorular
 
+- **Tarama hâlâ yavaş (açık iş).** Ekrem'in değerlendirmesi: yöntem mantıklı ama yavaş sayılır. Şu an üzerinde çalışılmıyor; öncelik uygulama içi seçim algoritması. Sonra bakılacak fikirler: ekran görüntüsü sayısını azaltmak (bir ekrandan birden çok küçük resim zaten alınıyor), derinlik sayısını aramanın ihtiyacına göre azaltmak, önceki taramanın önbelleğini yeniden kullanmak, ayrıntı yakalamayı yalnız ilk gönderinin adaylarıyla başlatıp sonucu erken göstermek.
 - Google Fotoğraflar ızgara karelerinin erişilebilirlik açıklaması hangi biçimde (tarih, tür)? (M0 cevaplar)
 - Hızlı kaydırma çubuğu sürüklenince ara küçük resimler indiriliyor mu?
 - Ekran görüntüsü hızı (saniyede yaklaşık üç) tarama süresini ne kadar uzatır?
@@ -145,3 +146,4 @@ Picker API puanda eşit, ama "C — cihazda/dış API yok" ölçütü Ekrem içi
 - 14 Aralık 2026 — Toplu Paylaş ile asıl dosya çekmek ve Takeout reddedildi (Ekrem: "felaket internet harcatır"). Aşamalı, ekran görüntüsüne dayalı az veri yolu seçildi; asıl dosya yalnız onaylanan gönderi için.
 - 14 Aralık 2026 — Repo derleme için geçici olarak herkese açık yapıldı (Ekrem).
 - 14 Aralık 2026 — M0–M2 ve M4 kodu yazıldı (0.5). Kaydırma çubuğu çalışmazsa sürücü veri harcamamak için uzun kaydırma yapmaz, yalnız en yeni sayfaları tarar ve bunu açıkça söyler. Tam ekran yakalama yaklaşık 1080 piksel genişliktedir; Instagram'ın gösterdiği çözünürlüğe yakın olduğundan M3'ün (asıl dosya) her gönderi için gerekip gerekmediği telefonda görülecek.
+- 14 Aralık 2026 — Ekrem: tarama hâlâ yavaş, ama öncelik seçim algoritmasını "mükemmele yakın" yapmak. Tarama hızı açık iş olarak 4. bölüme yazıldı; algoritma için ölçüm düzeneği kuruluyor (docs/EVALUATION.md).

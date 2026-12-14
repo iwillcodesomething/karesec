@@ -42,6 +42,60 @@ Doğrulama raporu `scripts/verify.py` ile üretilir ve CI'da `verification-<işl
 - APK denetimi: INTERNET izni yok, üç model ve OpenCV kütüphanesi APK içinde.
 - Telefonda çalışma bunlarla gösterilmez; canlı deneme bekliyor.
 
+## Çevrimdışı ölçüm düzeneği (seçim motoru)
+
+Kullanıcı denemesi beklerken motorun yapısal davranışı ölçülür. Kod: `android/engine/src/test/kotlin/com/karesec/engine/eval/`.
+
+**Ne kullanılıyor:** Doğruluk etiketli sahte film ruloları (`Roll.kt`). Her rulo yaklaşık 1.100 kare: 9 günlük olay, gece yarısını geçen 3 akşam, aynı günde ikişer ayrı olay olan 3 gün, 4–6 günlük 2 gezi, 260 günlük tekil kare (birkaçı 2'li seri), 110 ekran görüntüsü, fotoğrafı çekilmiş 25 belge. Olay içindeki sahneler aynı ışık/renk ailesini paylaşır (ayırması zor olsun diye). Seri çekimlerde tam bir temiz kare vardır; diğerleri odak bulanık, hareket bulanık, karanlık, patlamış veya gürültülüdür. Tekil karelerin bir kısmı da kusurludur.
+
+**Ne değildir:** Gerçek fotoğraf değildir; çizilmiş sahnelerdir. Estetik beğeniyi, yüzleri, gerçek kamera gürültüsünü veya Instagram'da beğenilmeyi ölçmez. Görüntü modelleri (MobileNetV2, YuNet) JVM testinde yüklü değildir; sayılar modelsiz yolu (`NoVision`) ölçer. Süre ve bellek dizüstü JVM'inde ve küçük görüntülerle (önizleme 256, ayrıntı 384 piksel) ölçülür; orta seviye telefon ölçümü **bekliyor**.
+
+**Çalıştırma:** `cd android && KARESEC_EVAL=1 KARESEC_EVAL_ROLLS=8 KARESEC_EVAL_LABEL=ad gradle :engine:test --tests '*EvalTest.fullReport'`. Her commit'te iki ruloyla hızlı alt sınır testi (`floorsOnTwoRolls`) çalışır; sınırlar iyileştirmelerle yükseltilir.
+
+### Ölçümler ve hedefler
+
+| Ölçüm | Tanım | Hedef |
+|---|---|---|
+| Tekrar gruplama kesinlik / duyarlılık | Aynı seriden kare çiftlerinin aynı tekrar grubuna düşmesi (çift sayımı) | ≥ 0,98 / ≥ 0,85 |
+| Sahne gruplama kesinlik / duyarlılık | Aynı sahne (aynı yer, farklı kadraj dahil) | ≥ 0,95 / ≥ 0,60 |
+| Olay ayırma kesinlik / duyarlılık | Aynı andan (olay veya gezi günü) karelerin aynı olay anahtarına düşmesi; tekil kareler başka olaya katılırsa hata | ≥ 0,85 / ≥ 0,90 |
+| Gezi birleştirme kesinlik / duyarlılık | Gezi tarzında aynı gezinin günlerinin tek olayda toplanması, araya tekil günlerin girmemesi | ≥ 0,80 / ≥ 0,90 |
+| Temiz gönderi oranı | Öneri 4+ kare (tek kare tarzı hariç), tek hikâyeden (dump hariç), kusurlu/tekrar/ekran görüntüsü içermiyor | ≥ 0,80 |
+| Zayıf kare sızması | Önerilerdeki kusurlu karelerin oranı | ≤ 0,03 |
+| Kapak temiz | İlk karenin kusursuz olması | ≥ 0,97 |
+| Seriden doğru kare | Serinin temiz karesi ayrıntılı incelendiyse öneride serinin o karesinin bulunması | ≥ 0,97 |
+| Tekrar sızması | Aynı öneride aynı seriden ikinci kare | 0 |
+| Ekran görüntüsü/belge sızması | — | 0 |
+| Olay tutarlılığı | Otomatik ve Gezi önerilerinde baskın hikâyeden kare oranı | ≥ 0,95 |
+| Sahne çeşitliliği | Farklı sahne / kare | ≥ 0,90 |
+| Önerilerin farklı hikâyeden olması | Üç önerinin ayrı hikâyelerden gelmesi | 1,0 |
+| Bütçeye uyum, ortak kare yok | — | 1,0 |
+
+### Başlangıç (v0, 8 rulo × 4 tarz = 32 arama)
+
+En büyük sorun: gürültülü kareler netlik ölçümünde **daha net** görünüyor (Laplace varyansı gürültüyle artar) ve önerilere giriyor.
+
+| Ölçüm | v0 |
+|---|---:|
+| Tekrar gruplama kesinlik / duyarlılık | 1,000 / 0,443 |
+| Sahne gruplama kesinlik / duyarlılık | 0,976 / 0,363 |
+| Olay ayırma kesinlik / duyarlılık | 0,639 / 0,954 |
+| Gezi birleştirme kesinlik / duyarlılık | 0,210 / 1,000 |
+| Temiz gönderi oranı | 0,167 |
+| Zayıf kare sızması | 0,315 (gürültülü 0,217) |
+| Kapak temiz | 0,708 |
+| Seriden doğru kare | 0,958 |
+| Tekrar sızması | 0,009 |
+| Ekran görüntüsü/belge sızması | 0,000 |
+| Olay tutarlılığı | 0,728 |
+| Önerilerin farklı hikâyeden olması | 0,906 |
+| Bütçeye uyum / ortak kare yok | 1,000 / 1,000 |
+| Arama süresi (JVM, ort.) | 3,4 sn |
+
+İyileştirme adımları ve her adımın önce/sonra sayıları aşağıda, commit sırasıyla.
+
+### İyileştirme günlüğü
+
 ## Canlı deneme protokolü (ilk kullanıcı)
 
 [STATUS.md](STATUS.md) içindeki adımlar. İlk deneme sonucu bu dosyaya, tarihiyle ve “tek kullanıcı, tek arşiv” notuyla eklenecek; genelleme yapılmayacak.
