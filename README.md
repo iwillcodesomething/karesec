@@ -4,7 +4,7 @@ Google Fotoğraflar bulutundan ve telefonundaki galeriden, gönderiyi senin yeri
 
 Başarı ölçütü bütün arşivi taramak değil, makul sayıda kareye bakarak paylaşmak isteyeceğin bir veya birkaç gönderiyi az işlemle bulmaktır.
 
-> **Durum:** APK GitHub Actions'ta derleniyor; **gerçek telefonda henüz denenmedi**. Google 2025'ten beri bulut arşivini kullanıcı seçimi olmadan okumaya izin vermediği için bulut kareleri Android seçicisiyle ya da Google Fotoğraflar'daki Paylaş ile bir kez toplu verilir; hangi karelerin gönderi olacağını KareSeç seçer. Bulut erişim planı: [docs/BULUT-ERISIM-PLANI.md](docs/BULUT-ERISIM-PLANI.md). Ayrıntılar: [docs/STATUS.md](docs/STATUS.md), [docs/DECISIONS.md](docs/DECISIONS.md).
+> **Durum:** APK GitHub Actions'ta derleniyor; **gerçek telefonda henüz denenmedi**. Google 2025'ten beri bulut arşivini API ile okumaya izin vermediği için 0.5'te KareSeç, erişilebilirlik izniyle Google Fotoğraflar uygulamasını kendisi kaydırıp ekranda görünen küçük resimleri okur ("Tara ve gönderi bul"); yalnız güçlü adayları tam ekran açar. Elle yedek: Android seçicisi ve Paylaş. Bulut erişim planı: [docs/BULUT-ERISIM-PLANI.md](docs/BULUT-ERISIM-PLANI.md). Ayrıntılar: [docs/STATUS.md](docs/STATUS.md), [docs/DECISIONS.md](docs/DECISIONS.md).
 
 ## Android: kurulum
 
@@ -12,7 +12,7 @@ Başarı ölçütü bütün arşivi taramak değil, makul sayıda kareye bakarak
 2. Dosyayı aç, bilinmeyen kaynak uyarısında bu kaynak için izin ver, kur.
 3. KareSeç'te **İzin ver** → **Tümüne izin ver**. Sonra **Bana gönderi bul**.
 
-Gereken: Android 10+ (geliştirme hedefi Galaxy S25+, arm64). Uygulamanın internet izni yoktur; görüntü analizi (OpenCV, MobileNetV2, YuNet, SFace) yalnız telefonda çalışır. Kaynak fotoğraflar silinmez, değiştirilmez, taşınmaz. Paylaşım Android menüsüyle olur; otomatik Instagram paylaşımı yoktur.
+Gereken: Android 10+ (Google Fotoğraflar taraması için Android 11+) (geliştirme hedefi Galaxy S25+, arm64). Uygulamanın internet izni yoktur; görüntü analizi (OpenCV, MobileNetV2, YuNet, SFace) yalnız telefonda çalışır. Kaynak fotoğraflar silinmez, değiştirilmez, taşınmaz. Paylaşım Android menüsüyle olur; otomatik Instagram paylaşımı yoktur.
 
 ## Android: geliştirme
 

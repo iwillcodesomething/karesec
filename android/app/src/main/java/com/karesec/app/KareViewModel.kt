@@ -87,6 +87,19 @@ class KareViewModel(app: Application) : AndroidViewModel(app) {
     /** Buluttan kare alınırken "i/n" ilerlemesi; null ise iş yok. */
     var importing by mutableStateOf<Pair<Int, Int>?>(null); private set
 
+    // ---------- Google Fotoğraflar ekran taraması (erişilebilirlik) ----------
+    private val ui = ctx.getSharedPreferences("ui", android.content.Context.MODE_PRIVATE)
+    var driverOn by mutableStateOf(false); private set
+    var scanning by mutableStateOf(false); private set
+    var scanText by mutableStateOf<String?>(null); private set
+    var screenCount by mutableStateOf(cloud.screenCount()); private set
+    var wifiOnly by mutableStateOf(ui.getBoolean("wifiOnly", true))
+        private set
+    /** Son taramanın veri ölçümü (cihazın tümü) ve özeti. */
+    var dataLine by mutableStateOf(ui.getString("dataLine", null)); private set
+    var probeReport by mutableStateOf<String?>(null)
+    private val scanCancel = AtomicBoolean(false)
+
     init {
         refreshAccess()
         viewModelScope.launch(Dispatchers.IO) {
@@ -146,7 +159,84 @@ class KareViewModel(app: Application) : AndroidViewModel(app) {
             Build.VERSION.SDK_INT >= 34 && granted(Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED) -> Access.PARTIAL
             else -> Access.NONE
         }
+        driverOn = PhotosDriver.enabled(ctx)
     }
+
+    fun setWifiOnly(v: Boolean) { wifiOnly = v; ui.edit().putBoolean("wifiOnly", v).apply() }
+
+    private fun metered(): Boolean =
+        ctx.getSystemService(android.net.ConnectivityManager::class.java)?.isActiveNetworkMetered ?: true
+
+    /** Cihazın toplam indirdiği bayt (yalnız KareSeç değil; başka uygulamalar da sayılır). */
+    private fun rx(): Long = android.net.TrafficStats.getTotalRxBytes()
+
+    private fun mb(b: Long) = if (b < 0) "ölçülemedi" else String.format(java.util.Locale.US, "%.1f MB", b / 1_048_576.0)
+
+    private fun driverReady(): PhotosDriver? {
+        if (Build.VERSION.SDK_INT < 30) { message = "Google Fotoğraflar taraması Android 11 ve üstünde çalışır."; return null }
+        val d = PhotosDriver.instance
+        if (!PhotosDriver.enabled(ctx) || d == null) { message = "Önce KareSeç'in erişilebilirlik iznini aç (adımlar kartta)."; return null }
+        if (wifiOnly && metered()) { message = "Mobil veridesin ve \"Yalnız Wi-Fi\" açık; tarama başlamadı."; return null }
+        return d
+    }
+
+    /** M0: Google Fotoğraflar ekranını okuyup maskeli tanı raporu üretir. */
+    fun probe() {
+        val d = driverReady() ?: return
+        if (scanning || snap.running) return
+        scanning = true; scanText = "Google Fotoğraflar ekranı tanınıyor…"
+        viewModelScope.launch(Dispatchers.Default) {
+            val r = runCatching { d.probe() }.getOrElse { "Tanı yapılamadı: ${it.message}" }
+            File(ctx.filesDir, "tani.txt").writeText(r)
+            d.bringBack()
+            withContext(Dispatchers.Main) { scanning = false; scanText = null; probeReport = r }
+        }
+    }
+
+    /**
+     * Aşama 1 + 2: Google Fotoğraflar'ı farklı dönemlerde kaydırıp ekrandaki küçük resimleri okur,
+     * sonra arama yapar; motorun ayrıntı istediği adaylar tam ekran açılıp yakalanır.
+     */
+    fun scanAndFind() {
+        val d = driverReady() ?: return
+        if (scanning || snap.running || importing != null) return
+        scanning = true; scanCancel.set(false); scanText = "Google Fotoğraflar açılıyor…"
+        val depths = com.karesec.engine.ScreenRules.depths(8, seed = (System.currentTimeMillis() % 100000).toInt(), older = false)
+        viewModelScope.launch(Dispatchers.Default) {
+            val rx0 = rx()
+            var added = 0
+            val summary = try {
+                d.scan(depths, pages = 2, cancelled = { scanCancel.get() },
+                    progress = { s -> viewModelScope.launch(Dispatchers.Main) { scanText = s } },
+                    onCrop = { c -> if (cloud.addScreen(c.bitmap, c.desc, c.takenMs, c.depth, c.page)) added++ })
+            } catch (e: PhotosDriver.Stop) {
+                "Tarama durdu: ${e.message}"
+            } catch (e: Exception) {
+                "Tarama hata verdi (${e.javaClass.simpleName})."
+            }
+            val rx1 = rx()
+            val stage1 = if (rx0 < 0 || rx1 < 0) -1 else rx1 - rx0
+            val total = cloud.screenCount()
+            withContext(Dispatchers.Main) {
+                screenCount = total; cloudCount = cloud.count()
+                scanText = "$summary Yeni: $added. Aşama 1 indirmesi: ${mb(stage1)}."
+                scanning = false
+                if (total == 0 || scanCancel.get()) { d.bringBack(); return@withContext }
+                cloudOnly = true
+                val req = Request(style = style, start = range.first, end = range.second,
+                    seed = (System.currentTimeMillis() % 100000).toInt(), cloudOnly = true)
+                metrics = metrics.copy(searches = metrics.searches + 1).action()
+                start(req, base = null, useScreen = true, onDone = { stage2 ->
+                    val line = "Son tarama: $summary Aşama 1: ${mb(stage1)}, aşama 2: ${mb(stage2)} " +
+                        "(cihazın tamamının indirdiği; başka uygulamalar da dahil). Tam ekran alınan: ${library.screen.captured.get()}, bulunamayan: ${library.screen.missed.get()}." +
+                        (library.screen.stopped?.let { " Aşama 2 durdu: $it" } ?: "")
+                    dataLine = line; ui.edit().putString("dataLine", line).apply()
+                    scanText = null
+                })
+            }
+        }
+    }
+
 
     // ---------- Arama ----------
 
@@ -191,10 +281,11 @@ class KareViewModel(app: Application) : AndroidViewModel(app) {
             message = "Henüz \"Bu benim\" işareti yok; şimdilik yüz içeren kareler öne alınır. Bir karede kendini işaretlersen bu kişiyi arar."
         }
         metrics = metrics.action()
-        start(req, base = s)
+        val screen = r.cloudOnly && driverOn && screenCount > 0 && PhotosDriver.instance != null && !(wifiOnly && metered())
+        start(req, base = s, useScreen = screen)
     }
 
-    private fun start(req: Request, base: Session?) {
+    private fun start(req: Request, base: Session?, useScreen: Boolean = false, onDone: ((Long) -> Unit)? = null) {
         if (snap.running) return
         if (access == Access.NONE && cloudCount == 0) {
             message = "Önce galeri izni ver ya da Google Fotoğraflar'dan kare ekle."; return
@@ -206,13 +297,19 @@ class KareViewModel(app: Application) : AndroidViewModel(app) {
         val beforeP = base?.previews ?: 0
         val beforeD = base?.details ?: 0
         snap = snap.copy(status = "running", phase = Search.PHASE_DISCOVER)
+        library.screen.reset()
+        library.screen.active.set(useScreen)
         viewModelScope.launch(Dispatchers.Default) {
+            val rxStart = rx()
             val result = engine.run(req, base, listener = { s ->
                 val sn = Snapshot.of(s) // arama iş parçacığında kopyalanır; eşzamanlı değişiklik olmaz
                 viewModelScope.launch(Dispatchers.Main) { if (sn.running || snap.running) snap = sn }
             }, cancelled = { cancel.get() })
             val count = db.count()
+            val rxEnd = rx()
+            if (useScreen) { library.screen.active.set(false); PhotosDriver.instance?.bringBack() }
             withContext(Dispatchers.Main) {
+                onDone?.invoke(if (rxStart < 0 || rxEnd < 0) -1 else rxEnd - rxStart)
                 session = result
                 snap = Snapshot.of(result)
                 val newShown = result.posts.count { shownPosts.add(it.id) }
@@ -230,7 +327,7 @@ class KareViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun stop() = cancel.set(true)
+    fun stop() { cancel.set(true); scanCancel.set(true); library.screen.cancel.set(true) }
 
     private fun persist() {
         val s = session

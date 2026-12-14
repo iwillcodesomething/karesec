@@ -120,11 +120,11 @@ Picker API puanda eşit, ama "C — cihazda/dış API yok" ölçütü Ekrem içi
 
 | Kilometre taşı | İçerik | Çıkış testi (S25+'ta) | Durum |
 |---|---|---|---|
-| M0 Tanı | Sürücü Google Fotoğraflar ekranını okur, maskelenmiş tanı raporu üretir | Raporda ≥ 12 kare sınırı ve en az yarısında okunan tarih | Yazılıyor |
-| M1 Önizleme taraması | En az 6 farklı tarih derinliğinden 300–400 küçük resim | Süre ≤ 3 dk, ölçülen veri ≤ 15 MB, hiçbir izin dışı dokunuş yok | Yazılıyor |
-| M2 Ayrıntı | Motorun seçtiği 30–50 aday tam ekran açılıp yakalanır | Yeniden bulma ≥ %90, ek veri ≤ 16 MB | Yazılıyor |
+| M0 Tanı | Sürücü Google Fotoğraflar ekranını okur, maskelenmiş tanı raporu üretir | Raporda ≥ 12 kare sınırı ve en az yarısında okunan tarih | Kod yazıldı, telefonda bekliyor |
+| M1 Önizleme taraması | En az 6 farklı tarih derinliğinden 300–400 küçük resim | Süre ≤ 3 dk, ölçülen veri ≤ 15 MB, hiçbir izin dışı dokunuş yok | Kod yazıldı, telefonda bekliyor |
+| M2 Ayrıntı | Motorun seçtiği 30–50 aday tam ekran açılıp yakalanır | Yeniden bulma ≥ %90, ek veri ≤ 16 MB | Kod yazıldı, telefonda bekliyor |
 | M3 Asıl dosya | Onaylanan gönderinin 4–8 karesi Paylaş ile asıl çözünürlükte gelir ve doğru karelerle eşleşir | Eşleşme 4–8/4–8, veri ölçülür | Sırada |
-| M4 Veri denetimi | Yalnız Wi-Fi seçeneği, aşama başına veri sayacı | Mobil veride "yalnız Wi-Fi" açıkken tarama başlamaz | Yazılıyor |
+| M4 Veri denetimi | Yalnız Wi-Fi seçeneği, aşama başına veri sayacı | Mobil veride "yalnız Wi-Fi" açıkken tarama başlamaz | Kod yazıldı, telefonda bekliyor |
 | M5 Dayanıklılık | Türkçe/İngilizce arayüz, araya giren pencereler, yarıda kalma | 10 ardışık taramada izin dışı dokunuş 0, beklenmeyen durumda durma 100% | Sırada |
 
 **Yalnız Ekrem'in yapabileceği denetimler:** APK kurulumu; kısıtlı ayar ve erişilebilirlik izninin açılması; M0 tanı raporunun paylaşılması; M1–M3 sürelerini ve veri sayaçlarını okumak; önerilerin işe yarayıp yaramadığı.
@@ -144,3 +144,4 @@ Picker API puanda eşit, ama "C — cihazda/dış API yok" ölçütü Ekrem içi
 - 14 Aralık 2026 — Tek tek seçmek reddedildi (Ekrem: "tek tek seçmek saçmalık"). Erişilebilirlik sürücüsü seçildi.
 - 14 Aralık 2026 — Toplu Paylaş ile asıl dosya çekmek ve Takeout reddedildi (Ekrem: "felaket internet harcatır"). Aşamalı, ekran görüntüsüne dayalı az veri yolu seçildi; asıl dosya yalnız onaylanan gönderi için.
 - 14 Aralık 2026 — Repo derleme için geçici olarak herkese açık yapıldı (Ekrem).
+- 14 Aralık 2026 — M0–M2 ve M4 kodu yazıldı (0.5). Kaydırma çubuğu çalışmazsa sürücü veri harcamamak için uzun kaydırma yapmaz, yalnız en yeni sayfaları tarar ve bunu açıkça söyler. Tam ekran yakalama yaklaşık 1080 piksel genişliktedir; Instagram'ın gösterdiği çözünürlüğe yakın olduğundan M3'ün (asıl dosya) her gönderi için gerekip gerekmediği telefonda görülecek.

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="driver_summary">Google Fotoğraflar\'da gönderi adaylarını senin yerine bulur.</string>
+    <string name="driver_desc">KareSeç yalnız sen \"Tara ve gönderi bul\" dediğinde Google Fotoğraflar uygulamasını açar, ızgarayı kaydırır ve ekranda görünen küçük resimleri okur. Hiçbir fotoğrafı silmez, değiştirmez, taşımaz veya paylaşmaz; sil, arşivle, düzenle, paylaş gibi düğmelere dokunmaz. Ekran görüntüleri yalnız bu telefonda işlenir; KareSeç\'in internet izni yoktur. Başka uygulamaların ekranını okumaz.</string>
+</resources>

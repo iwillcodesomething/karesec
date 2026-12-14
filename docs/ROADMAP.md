@@ -53,11 +53,15 @@ Gerekenler (sahibin yapması ya da onaylaması gereken adımlar kalın):
 5. Kod: Google Identity yetkilendirmesi (`photospicker.mediaitems.readonly`), `sessions.create` → `pickerUri`'yi Google Fotoğraflar'da açmak → `sessions.get` yoklaması → `mediaItems.list` → `baseUrl` ile indirme (adresler 60 dakika geçerli), sonra aynı bulut havuzu.
 - Kazancı: tek oturumda 2000 kareye kadar ve Google Fotoğraflar'ın kendi araması. Bedeli: kurulum, internet izni, "doğrulanmamış uygulama" uyarısı.
 
-### C. İsteğe bağlı Takeout içe aktarıcı — not
-- [ ] Kullanıcı bir Takeout arşivini telefona indirirse ondan örnekleyerek okumak. Ana akış değil.
+### C. Erişilebilirlik sürücüsüyle ekran taraması (seçilen yol)
+- [x] Güvenlik kuralları, tarih okuyucu, maskeleme, tarama planı (motorda, 9 test).
+- [x] M0 tanı raporu, M1 önizleme taraması, M2 tam ekran ayrıntı, veri sayacı ve "Yalnız Wi-Fi" (kod yazıldı; telefonda doğrulanmadı).
+- [ ] M3 asıl dosya: onaylanan gönderinin 4–8 karesi Paylaş ile.
+- [ ] M5 dayanıklılık.
+- Takeout reddedildi (veri yükü); ayrıntı planda.
 
 ### Seçilmeyenler
 - Mac'te Playwright yardımcısı: Google'ın web arayüzünü otomatik gezmek koşullarla çatışır ve hesabı riske atar; Mac çoğu zaman kapalı. PR #1'deki kod referans olarak duruyor.
-- WebView, kullanıcı ajanı taklidi, erişilebilirlik hizmetiyle ekran okuma: güvenlik denetimini aşmak sayılır, yapılmaz.
+- WebView, kullanıcı ajanı taklidi: güvenlik denetimini aşmak sayılır, yapılmaz. Erişilebilirlik sürücüsü bu sınıfta değildir (Google'ın kendi uygulaması ve oturumu kullanılır); 14 Aralık 2026'da seçildi.
 
 Her aşamada değişmez şartlar geçerlidir: uzak yapay zekâ yok, kaynak fotoğraflara dokunmak yok, otomatik paylaşım yok, kanıtlanamayan iddia yok.

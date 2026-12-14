@@ -1,17 +1,16 @@
-# Durum — 14 Aralık 2026 (Android 0.4: buluttan çekme)
+# Durum — 14 Aralık 2026 (Android 0.5: Google Fotoğraflar ekran taraması)
 
-**Ana hedef Android APK (Galaxy S25+).** APK GitHub Actions'ta derlenir ve Release olarak yayımlanır. **Uygulama henüz gerçek bir telefonda çalıştırılmadı.** Aşağıdaki "otomatik sınanan" maddeleri, bilgisayarda sentetik görüntülerle koşan motor testleri ve CI'daki APK denetimleridir.
+**Ana hedef Android APK (Galaxy S25+).** APK GitHub Actions'ta derlenir ve Release olarak yayımlanır. **Uygulama henüz gerçek bir telefonda çalıştırılmadı.** Aşağıdaki "otomatik sınanan" maddeleri, bilgisayarda koşan motor testleri ve CI'daki APK denetimleridir. Bulut erişiminin yönetilen planı: [BULUT-ERISIM-PLANI.md](BULUT-ERISIM-PLANI.md).
 
 ## Kaynak: Google Fotoğraflar bulutu + telefondaki galeri
 
-Google 31 Mart 2025'ten beri uygulamaların bulut arşivini kullanıcı seçimi olmadan okumasına izin vermiyor (ayrıntı ve sıralı yollar: [DECISIONS.md](DECISIONS.md) §0, plan: [ROADMAP.md](ROADMAP.md) Aşama 5). 0.4'te bulut kareleri iki kurulumsuz yoldan gelir:
+Google 31 Mart 2025'ten beri uygulamaların bulut arşivini API ile okumasına izin vermiyor. 0.5'te ana yol **"Tara ve gönderi bul"**: KareSeç'in erişilebilirlik hizmeti Google Fotoğraflar uygulamasını açar, ızgarayı 8 farklı döneme kaydırır (her dönemde 2 sayfa), ekranda zaten görünen küçük resimleri ekran görüntüsünden keser; sonra arama yapılır ve motorun ayrıntı istediği 30–50 aday Google Fotoğraflar'da tam ekran açılıp yakalanır. Sil/arşiv/düzenle/paylaş gibi düğmelere dokunulmaz; beklenmeyen ekranda durur. Uygulamanın hâlâ internet izni yok; görüntüleri indiren Google Fotoğraflar'ın kendisidir.
 
-- **Google Fotoğraflar'dan ekle:** Android'in sistem seçicisi; Albümler sekmesinde bulut albümleri de görünür. Bir albümü ya da dönemi toptan işaretlemek yeterli; gönderiyi KareSeç seçer.
-- **Google Fotoğraflar'da seç > Paylaş > KareSeç.**
+Veri: aşama başına telefonun toplam indirmesi ölçülür ve kartta gösterilir (ölçüm cihazın tamamınındır). "Yalnız Wi-Fi'de tara" varsayılan olarak açık. Tahmin: önizleme 6–15 MB, tam ekran 8–16 MB; gerçek değer telefonda ölçülecek.
 
-Gelen kareler uygulamanın kendi alanında küçültülmüş kopya olarak tutulur ("bulut havuzu"); telefondaki galeri yedek kaynak olarak kalır. Uygulamanın hâlâ internet izni yok: bulutta duran kareyi sistem ya da Google Fotoğraflar indirir. **KareSeç bulutun tamamını kendiliğinden tarayamaz; Google buna izin vermiyor.** Seçim başına 2000 kareye kadar alan Google Photos Picker API, kurulum ve internet izni gerektirdiği için sahibin kararını bekliyor.
+Elle yedek yollar duruyor: sistem seçicisi ("Google Fotoğraflar'dan ekle") ve Google Fotoğraflar'da seç > Paylaş > KareSeç. Telefondaki galeri de kaynak olarak kalır.
 
-## Çalışan ve otomatik sınanan (motor, bilgisayarda; `android/engine`, 28 test)
+## Çalışan ve otomatik sınanan (motor, bilgisayarda; `android/engine`, 37 test)
 
 - **Bütçe:** önizleme ve ayrıntı bütçesi aşılmaz (varsayılan 400 / 40, en çok 500 / 50, en çok 3 öneri). Bütçe arşivin 8 derinlik dilimine yayılır; "Daha eski tarihlerden bul" ilk %35'i atlar.
 - **Kademeli sonuç:** her gruptan sonra öneriler güncellenir; durdurulunca tamamlanan öneriler korunur.
@@ -21,6 +20,7 @@ Gelen kareler uygulamanın kendi alanında küçültülmüş kopya olarak tutulu
 - **Geri bildirim:** Bunu sevdim (öneri korunur, benzerler öne alınır), Bu fotoğrafı değiştir (aynı olaydan), Bu fotoğraf kalsın, sıralama, 4:5 / 1:1 kırpma, Daha eski tarihlerden bul, Daha çok benim olduğum kareler, Başka tarz dene, Aramaya devam et (önceki kareler yeniden incelenmez, önbellek kullanılır).
 - **"Bu benim" dürüstlüğü:** işaret yoksa gerekçe bunu söyler; yüz eşleştirme yalnız işaretten sonra kullanılır.
 - **Bulut havuzu (motor):** havuz ayrı kaynak olarak her aramada örneklenir; "Yalnız Google Fotoğraflar seçimi" yalnız havuzu kullanır; havuz boşken bunu açıkça söyler.
+- **Ekran kuralları:** Türkçe/İngilizce tarih okuma (okunamayınca tahmin uydurmaz), yasaklı düğme listesi, kare tanıma, tanı raporunda ad maskeleme, tarama derinlikleri.
 - **Yerel ölçümler:** kullanıcı değerlendirmesi olmayan her ölçüm "bekliyor" yazılır.
 
 ## CI'da denetlenen (her derleme)
@@ -33,6 +33,9 @@ Gelen kareler uygulamanın kendi alanında küçültülmüş kopya olarak tutulu
 
 | Konu | Risk |
 |---|---|
+| Ekran taraması (M0–M2) | Google Fotoğraflar'ın erişilebilirlik ağacı, kare açıklamalarının biçimi, kaydırma çubuğuyla derine atlama, kareyi yeniden bulma ve tam ekran yakalama telefonda hiç denenmedi. Kaydırma çubuğu çalışmazsa yalnız en yeni 16 sayfa taranır ve bu açıkça yazılır. "Ekranı tanı" raporu bunu ölçer. |
+| Kısıtlı ayar | Android 13+'ta mağaza dışından kurulan uygulamada erişilebilirlik izni kilitli gelir; Uygulama bilgisi > ⋮ > "Kısıtlı ayarlara izin ver" gerekir. |
+| Asıl çözünürlük (M3) | Henüz yok; gönderiler tam ekran görüntüsünden (yaklaşık 1080 piksel genişlik) dışa aktarılır. |
 | 0.4 telefonda | APK CI'da derlendi ve yayımlandı (0.4.6, internet izni yok denetimi geçti); telefonda henüz açılmadı. |
 | Seçicide bulut kareleri | S25+'ta seçicinin bulut uygulaması olarak Google Fotoğraflar'ı kullanıp kullanmadığı doğrulanmadı. Görünmezse seçici ayarlarından Google Fotoğraflar seçilir. |
 | Tek seçim sınırı | `MediaStore.getPickImagesMaxLimit()` değeri cihazda okunuyor; S25+'taki sayı bilinmiyor. |
@@ -48,16 +51,17 @@ Gelen kareler uygulamanın kendi alanında küçültülmüş kopya olarak tutulu
 
 Gerçek kullanıcı değerlendirmesi yapılmadı; hepsi **bekliyor** ([EVALUATION.md](EVALUATION.md)).
 
-## Canlı deneme adımları (Ekrem, S25+, yaklaşık 10 dakika)
+## Canlı deneme adımları (Ekrem, S25+, yaklaşık 15 dakika)
 
-1. Telefonda GitHub'a giriş yapılmış tarayıcıda `https://github.com/iwillcodesomething/karesec/releases/latest/download/KareSec.apk` adresini aç ve indir.
-2. Dosyayı aç; "bilinmeyen uygulamalar" uyarısında bu kaynak için izin ver ve kur.
-3. KareSeç'i aç, **İzin ver** de ve **Tümüne izin ver** seç.
-4. Hiçbir seçeneğe dokunmadan **Bana gönderi bul**. İlk öneriye kadar geçen süreyi ve önerilerin sana uyup uymadığını not et.
-5. **Google Fotoğraflar'dan ekle**: seçicide Albümler sekmesini aç, bulut albümlerin görünüyor mu bak; bir albümden ya da bir dönemden çok sayıda kareyi işaretle. Tek seferde en çok kaç kare izin verdiğini not et.
-6. "Yalnız Google Fotoğraflar seçimi" açıkken **Bana gönderi bul**.
-7. Google Fotoğraflar'da yalnız bulutta duran birkaç kare seç, **Paylaş > KareSeç'e ekle** dene.
-8. Ayarlar > Yerel ölçümler > **Kopyala** ile sayıları bana gönder, bir de kısa not: paylaşmak isteyeceğin bir öneri var mıydı, hata mesajı çıktıysa metni.
+1. Telefonda `https://github.com/iwillcodesomething/karesec/releases/latest/download/KareSec.apk` adresini aç ve indir (repo şu an açık olduğu için giriş gerekmez). Eski sürüm kuruluysa üstüne kurulur.
+2. Dosyayı aç, bu kaynak için izin ver ve kur.
+3. Ayarlar > Uygulamalar > KareSeç > sağ üstteki ⋮ > **Kısıtlı ayarlara izin ver** (menüde yoksa bu adımı geç).
+4. Ayarlar > Erişilebilirlik > Yüklü uygulamalar > **KareSeç** > Aç. (KareSeç'teki "Erişilebilirlik" düğmesi de buraya götürür.)
+5. Wi-Fi'ye bağlıyken KareSeç'te **Ekranı tanı**. Google Fotoğraflar açılır, kısa bir süre kendi kendine kayar ve KareSeç'e döner. Raporu **Paylaş** ya da **Kopyala** ile bana gönder; kişi ve yer adları gizlidir.
+6. **Tara ve gönderi bul**. Telefona dokunmadan bekle; süreyi not et. Bitince karttaki "Son tarama" satırını (aşama 1 ve 2 veri ölçümü) bana gönder.
+7. Önerilerden paylaşmak isteyeceğin biri var mıydı, kısa not; hata ya da "durdu" mesajı çıktıysa metni.
+
+Elle yedek: **Google Fotoğraflar'dan ekle** (sistem seçicisi) ve Google Fotoğraflar'da Paylaş > KareSeç'e ekle hâlâ çalışır.
 
 ## Önceki Mac/Python prototipi
 

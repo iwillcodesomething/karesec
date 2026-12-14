@@ -25,8 +25,15 @@ data class CloudPick(
     val height: Int,
     val origWidth: Int,
     val origHeight: Int,
-    val origin: String, // "picker" | "share"
+    val origin: String, // "picker" | "share" | "screen"
     val bytes: Long,
+    /** "screen": Google Fotoğraflar'daki erişilebilirlik açıklaması (yeniden bulmak için). */
+    val desc: String? = null,
+    /** "screen": tarandığı derinlik (0 en yeni, 1 en eski) ve o derinlikteki sayfa. */
+    val depth: Float? = null,
+    val page: Int? = null,
+    /** "screen": küçük resim yerine tam ekran görüntüsü alındı mı? */
+    val upgraded: Boolean = false,
 )
 
 /**
@@ -61,6 +68,54 @@ class CloudStore(private val context: Context) {
     }
 
     fun count(): Int = synchronized(lock) { picks.size }
+
+    fun screenCount(): Int = synchronized(lock) { picks.count { it.origin == "screen" } }
+
+    fun pick(id: Long): CloudPick? = synchronized(lock) { picks.firstOrNull { it.id == id } }
+
+    private var seq = 0
+
+    /**
+     * Ekran taramasından gelen küçük resim. Aynı açıklamalı kare zaten varsa eklenmez (önceki
+     * taramalar yeniden kullanılır: ikinci taramada daha az kare işlenir). false: zaten vardı.
+     */
+    fun addScreen(bmp: Bitmap, desc: String, takenMs: Long?, depth: Float, page: Int): Boolean {
+        synchronized(lock) {
+            val old = picks.indexOfFirst { it.origin == "screen" && it.desc == desc }
+            if (old >= 0) {
+                // Konum bilgisi tazelenir; görüntü (belki tam ekran) korunur.
+                picks[old] = picks[old].copy(depth = depth, page = page); save()
+                return false
+            }
+        }
+        val id = -(System.currentTimeMillis() * 1000 + (seq++ % 1000))
+        file(id).outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, 92, it) }
+        thumbFile(id).outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, 88, it) }
+        synchronized(lock) {
+            picks.add(CloudPick(id, takenMs, System.currentTimeMillis(), bmp.width, bmp.height, bmp.width, bmp.height,
+                "screen", file(id).length(), desc, depth, page))
+            // Havuz sınırsız büyümesin: en eski 2000'den fazlası bırakılır.
+            val screens = picks.filter { it.origin == "screen" }
+            if (screens.size > 2000) {
+                screens.sortedBy { it.addedMs }.take(screens.size - 2000).forEach { o ->
+                    picks.remove(o); file(o.id).delete(); thumbFile(o.id).delete()
+                }
+            }
+            save()
+        }
+        return true
+    }
+
+    /** Tam ekran görüntüsü küçük resmin yerini alır (küçük resim önizleme için kalır). */
+    fun upgrade(id: Long, bmp: Bitmap) {
+        val s = MAX_SIDE.toDouble() / max(bmp.width, bmp.height)
+        val b = if (s < 1) Bitmap.createScaledBitmap(bmp, max(1, (bmp.width * s).roundToInt()), max(1, (bmp.height * s).roundToInt()), true) else bmp
+        file(id).outputStream().use { b.compress(Bitmap.CompressFormat.JPEG, 92, it) }
+        synchronized(lock) {
+            val i = picks.indexOfFirst { it.id == id }
+            if (i >= 0) { picks[i] = picks[i].copy(width = b.width, height = b.height, origWidth = b.width, origHeight = b.height, upgraded = true, bytes = file(id).length()); save() }
+        }
+    }
 
     fun refs(): List<MediaRef> = synchronized(lock) {
         picks.map {

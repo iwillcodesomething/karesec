@@ -38,7 +38,7 @@ Doğrulama raporu `scripts/verify.py` ile üretilir ve CI'da `verification-<işl
 
 ## Android otomatik doğrulama (CI)
 
-- `android/engine` testleri (28): bütçe, derinlik yayılımı, eski tarih, tarih aralığı, ekran görüntüsü atlama, ayrık öneriler, 4–8 kare, tekrar olmaması, devam turu ve önbellek kullanımı, durdurma, boş galeri, değiştirme, sabitleme, beğenilen önerinin korunması, "Bu benim" gerekçesinin dürüstlüğü, ölçümlerde "bekliyor", bulut havuzunun her aramada örneklenmesi, "yalnız bulut" süzgeci ve boş havuz mesajı.
+- `android/engine` testleri (37): ekran kuralları (Türkçe/İngilizce tarih okuma, okunamayanda tahmin uydurmama, yasaklı düğmeler, Paylaş'ın yalnız tam eşleşmede tanınması, kare tanıma, maskeleme, tarama derinlikleri) ve bütçe, derinlik yayılımı, eski tarih, tarih aralığı, ekran görüntüsü atlama, ayrık öneriler, 4–8 kare, tekrar olmaması, devam turu ve önbellek kullanımı, durdurma, boş galeri, değiştirme, sabitleme, beğenilen önerinin korunması, "Bu benim" gerekçesinin dürüstlüğü, ölçümlerde "bekliyor", bulut havuzunun her aramada örneklenmesi, "yalnız bulut" süzgeci ve boş havuz mesajı.
 - APK denetimi: INTERNET izni yok, üç model ve OpenCV kütüphanesi APK içinde.
 - Telefonda çalışma bunlarla gösterilmez; canlı deneme bekliyor.
 

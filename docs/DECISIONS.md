@@ -20,9 +20,9 @@ Amaç buluttan çekmek. Her yol birincil kaynaklardan (Google ve Android gelişt
 | 3 | Mac'te Playwright yardımcısı (photos.google.com'u otomatik gezip yerel ağdan telefona aktarma) | Kuramsal olarak tüm arşiv. | Google'ın web arayüzünü otomatik gezmek; Google Hizmet Şartları otomatik erişimi kısıtlar, hesap işaretlenebilir. Ekrem'in Mac'i çoğu zaman kapalı. Arayüz belgesiz ve değişken. | **Seçilmedi.** Kod PR #1'de duruyor, canlı doğrulanmadı. |
 | — | Custom Tab / gerçek tarayıcıyla Google girişi | Giriş yapılır ama 2025'ten sonra arşivi okuyan kapsam yok; Picker API dışında bir şey kazandırmaz. | — | Reddedildi (tek başına işe yaramaz; 2 içinde kullanılır). |
 | — | WebView içinde photos.google.com, kullanıcı ajanı taklidi | Google 2021'den beri gömülü WebView'da girişi `disallowed_useragent` ile engelliyor. | Güvenlik denetimini aşmak olur. | **Reddedildi.** |
-| — | Erişilebilirlik hizmetiyle Google Fotoğraflar uygulamasını okumak | Ekranda görüneni. | Play politikası bu kullanımı yasaklıyor, kırılgan, denetimi dolanmak sayılır. | **Reddedildi.** |
+| 1 (14 Aralık 2026'dan beri) | Erişilebilirlik hizmetiyle Google Fotoğraflar uygulamasını kaydırıp ekrandaki küçük resimleri okumak | Ekranda görüneni: önizleme, sonra seçilmiş adayların tam ekranı. | Kırılgan (arayüz değişebilir); Play mağazasında yayımlanamaz (uygulama mağaza dışından kuruluyor); kısıtlı ayar ve erişilebilirlik izni ister. Parola, çerez veya kimlik hilesi yoktur; Google'ın güvenlik denetimini aşmaz, sunucuyla konuşan Google'ın kendi uygulamasıdır. | **Seçildi.** Önceki ret kararı, tek tek seçmenin ve veri yükünün kabul edilmemesi üzerine değişti. Ayrıntı: [BULUT-ERISIM-PLANI.md](BULUT-ERISIM-PLANI.md) §2.6. |
 | — | Google Drive | Google Fotoğraflar 2019'dan beri Drive ile eşitlenmiyor. | — | Reddedildi. |
-| — | Google Takeout | Tüm arşiv, tek seferlik dışa aktarım. | Elle, çok büyük, saatler sürer; şart gereği ana akış olamaz. | İsteğe bağlı içe aktarıcı olarak Aşama C'de not edildi. |
+| — | Google Takeout | Tüm arşiv, tek seferlik dışa aktarım. | Elle, çok büyük, saatler sürer; küçük resim içermez, veri yükü çok yüksek. | **Reddedildi** (14 Aralık 2026). |
 | — | Telefondaki galeri (MediaStore) | Yalnız telefonda bulunan kareler. | `READ_MEDIA_IMAGES`. | **Yedek kaynak olarak kalıyor** (0.3'teki ana yol). |
 
 ### 0.2 Uygulama biçimi (0.4)

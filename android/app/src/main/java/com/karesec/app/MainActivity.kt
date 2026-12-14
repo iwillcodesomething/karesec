@@ -49,6 +49,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -157,6 +158,7 @@ fun App(vm: KareViewModel) {
         LazyColumn(Modifier.fillMaxSize().padding(pad), contentPadding = androidx.compose.foundation.layout.PaddingValues(12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item { AccessCard(vm.access, onAsk = { launcher.launch(permissions()) }, onSettings = { openAppSettings(ctx) }) }
+            item { DriverCard(vm) }
             item {
                 CloudCard(vm, limit, onPick = {
                     picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
@@ -170,6 +172,85 @@ fun App(vm: KareViewModel) {
         }
     }
     if (settings) SettingsDialog(vm) { settings = false }
+    vm.probeReport?.let { r -> ProbeDialog(r) { vm.probeReport = null } }
+}
+
+@Composable
+private fun DriverCard(vm: KareViewModel) {
+    val ctx = LocalContext.current
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("Google Fotoğraflar'ı otomatik tara (deneme)", fontWeight = FontWeight.SemiBold)
+            Text(
+                "KareSeç, Google Fotoğraflar uygulamasını senin yerine açar ve farklı dönemlere kaydırır; ekranda zaten görünen küçük " +
+                    "resimleri okur, yalnız en güçlü adayları tam ekran açar. Tek tek seçmen gerekmez. " +
+                    "Sil, arşivle, düzenle, paylaş gibi düğmelere dokunmaz; beklenmeyen bir ekranda durur.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+            if (Build.VERSION.SDK_INT < 30) {
+                Text("Bu özellik Android 11 ve üstünde çalışır.", color = MaterialTheme.colorScheme.error)
+                return@Column
+            }
+            if (!vm.driverOn) {
+                Text("İzni açmak için iki adım:", fontWeight = FontWeight.SemiBold)
+                Text(
+                    "1. Uygulama bilgisi > sağ üstteki ⋮ > \"Kısıtlı ayarlara izin ver\" (Android 13 ve üstünde, uygulama mağaza dışından kurulduysa gerekir; menüde yoksa geç).\n" +
+                        "2. Erişilebilirlik > Yüklü uygulamalar > KareSeç > Aç.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { openAppSettings(ctx) }) { Text("Uygulama bilgisi") }
+                    Button(onClick = { ctx.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }) { Text("Erişilebilirlik") }
+                }
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Yalnız Wi-Fi'de tara", Modifier.weight(1f))
+                    Switch(checked = vm.wifiOnly, onCheckedChange = vm::setWifiOnly)
+                }
+                Text("Taranmış kare: ${vm.screenCount}", style = MaterialTheme.typography.labelLarge)
+                vm.scanText?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                if (vm.scanning) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val busy = vm.scanning || vm.snap.running || vm.importing != null
+                    Button(onClick = vm::scanAndFind, enabled = !busy && vm.ready) { Text("Tara ve gönderi bul") }
+                    if (busy) OutlinedButton(onClick = vm::stop) { Text("Durdur") }
+                    else OutlinedButton(onClick = vm::probe) { Text("Ekranı tanı") }
+                }
+                vm.dataLine?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                Text(
+                    "Tahmini veri: önizleme 6–15 MB, tam ekran adaylar 8–16 MB. Ölçüm telefonun toplam indirmesidir; başka uygulamalar da sayılır.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProbeDialog(report: String, onClose: () -> Unit) {
+    val ctx = LocalContext.current
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("Tanı raporu") },
+        text = {
+            Column(Modifier.height(360.dp)) {
+                Text("Kişi, yer ve albüm adları ▢ ile gizlendi. Raporu bana iletebilirsin.", style = MaterialTheme.typography.bodySmall)
+                Spacer(Modifier.height(6.dp))
+                LazyColumn { item { Text(report, style = MaterialTheme.typography.bodySmall) } }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, report), "Tanı raporunu paylaş"))
+            }) { Text("Paylaş") }
+        },
+        dismissButton = {
+            TextButton(onClick = {
+                ctx.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(ClipData.newPlainText("KareSeç tanı", report))
+                onClose()
+            }) { Text("Kopyala ve kapat") }
+        },
+    )
 }
 
 private fun openAppSettings(ctx: Context) {
