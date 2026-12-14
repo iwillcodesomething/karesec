@@ -19,7 +19,7 @@ import kotlin.math.sqrt
  * bedeni puanlanmaz.
  */
 object Analyzer {
-    const val RULES_VERSION = "rules-a0.3"
+    const val RULES_VERSION = "rules-a0.4"
     val CROPS = linkedMapOf("4:5" to 4.0 / 5.0, "1:1" to 1.0)
 
     fun phash(gray: FloatArray, w: Int, h: Int): Long {
@@ -122,6 +122,40 @@ object Analyzer {
         return intArrayOf(x, y, cw, ch)
     }
 
+    fun tileVariances(v: FloatArray, w: Int, h: Int, n: Int): List<Double> {
+        val out = ArrayList<Double>(n * n)
+        for (i in 0 until n) for (j in 0 until n) {
+            val y0 = i * h / n; val y1 = (i + 1) * h / n; val x0 = j * w / n; val x1 = (j + 1) * w / n
+            var s = 0.0; var s2 = 0.0; var c = 0
+            for (y in y0 until y1) for (x in x0 until x1) { val t = v[y * w + x].toDouble(); s += t; s2 += t * t; c++ }
+            out.add(if (c == 0) 0.0 else s2 / c - (s / c) * (s / c))
+        }
+        return out
+    }
+
+    /**
+     * Gürültü (8 bitlik gri seviyede standart sapma). Immerkær (1996) hızlı tahmini: Laplace
+     * farkı çekirdeği karo başına; kenarlar sapma yaratmasın diye karoların alt %20'si alınır.
+     */
+    fun noiseSigma(g: FloatArray, w: Int, h: Int, n: Int = 8): Double {
+        if (w < 3 * n || h < 3 * n) return 0.0
+        val est = ArrayList<Double>(n * n)
+        val k = sqrt(Math.PI / 2) / 6
+        for (i in 0 until n) for (j in 0 until n) {
+            val y0 = max(1, i * h / n); val y1 = min(h - 1, (i + 1) * h / n)
+            val x0 = max(1, j * w / n); val x1 = min(w - 1, (j + 1) * w / n)
+            var s = 0.0; var c = 0
+            for (y in y0 until y1) for (x in x0 until x1) {
+                val o = y * w + x
+                val v = g[o - w - 1] - 2 * g[o - w] + g[o - w + 1] - 2 * g[o - 1] + 4 * g[o] - 2 * g[o + 1] +
+                    g[o + w - 1] - 2 * g[o + w] + g[o + w + 1]
+                s += abs(v); c++
+            }
+            if (c > 0) est.add(k * s / c)
+        }
+        return ImageOps.percentile(est, 20.0)
+    }
+
     /** Ayrıntı ölçümü. [img] en uzun kenarı ~1024 piksel; [faces] bu görüntünün koordinatlarında. */
     fun detail(img: Rgb, faces: List<Face>, meScore: Double? = null, meRef: String? = null): Detail {
         val w = img.w
@@ -139,6 +173,12 @@ object Analyzer {
             tiles.add(if (c == 0) 0.0 else s2 / c - (s / c) * (s / c))
         }
         val sharp = ImageOps.percentile(tiles, 85.0)
+        // Gürültü Laplace varyansını yükseltir; netlik hafif yumuşatılmış görüntüden de ölçülür ve
+        // ikisinin küçüğü kullanılır (gürültülü kare "net" görünmesin).
+        val smooth = ImageOps.laplacian(ImageOps.gaussian5(gray, w, h), w, h)
+        val sTiles = tileVariances(smooth, w, h, 4)
+        val sharpSmooth = ImageOps.percentile(sTiles, 85.0)
+        val noise = noiseSigma(gray, w, h)
         val kept = faces.filter { it.w * it.h >= 0.0015 * w * h }
         val faceRatio = kept.maxOfOrNull { it.w * it.h / (w.toDouble() * h) } ?: 0.0
         val scale = if (faceRatio >= 0.05) "yakın" else if (faceRatio >= 0.008) "orta" else "geniş"
@@ -191,6 +231,8 @@ object Analyzer {
         return Detail(
             width = w, height = h, aspect = w.toDouble() / h,
             sharpness = sharp,
+            sharpSmooth = sharpSmooth,
+            noise = noise,
             brightness = ImageOps.mean(gray) / 255,
             highlights = hi / n,
             shadows = lo / n,

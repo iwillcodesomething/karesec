@@ -96,6 +96,22 @@ En büyük sorun: gürültülü kareler netlik ölçümünde **daha net** görü
 
 ### İyileştirme günlüğü
 
+**1. Gürültü ve pozlama kusuru (rules-a0.4).** Netlik artık hafif yumuşatılmış görüntüden ölçülüyor; gürültü Immerkær yöntemiyle tahmin ediliyor. Kusur işaretleri: gürültülü (turun ortancasının 2 katı ve 5 seviyenin üstü), karanlık/patlamış (aşırı uçta veya aynı serideki eşine göre), bulanık (aynı serideki en net eşinin %45'inin altında). Kusurlu kare zayıf sayılır ve sete girmez.
+
+| Ölçüm | v0 | v1 |
+|---|---:|---:|
+| Temiz gönderi oranı | 0,167 | 0,365 |
+| Zayıf kare sızması | 0,315 | 0,094 |
+| sızan gürültülü | 0,217 | 0,000 |
+| sızan karanlık / patlamış | 0,023 | 0,000 |
+| sızan bulanık (odak + hareket) | 0,075 | 0,094 |
+| Kapak temiz | 0,708 | 0,927 |
+| Seriden doğru kare | 0,958 | 0,992 |
+| Tekrar sızması | 0,009 | 0,000 |
+| Karusel oranı | 0,792 | 0,667 |
+
+Kalan sorun: bulanık kareler, temiz eşleriyle aynı tekrar grubuna düşmediği için (tekrar duyarlılığı 0,44) eşe göre karşılaştırılamıyor. Karusel oranı düştü çünkü kusurlu kareler artık seti doldurmuyor.
+
 ## Canlı deneme protokolü (ilk kullanıcı)
 
 [STATUS.md](STATUS.md) içindeki adımlar. İlk deneme sonucu bu dosyaya, tarihiyle ve “tek kullanıcı, tek arşiv” notuyla eklenecek; genelleme yapılmayacak.

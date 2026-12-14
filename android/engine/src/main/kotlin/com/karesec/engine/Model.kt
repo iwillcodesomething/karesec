@@ -74,6 +74,10 @@ data class Detail(
     val height: Int,
     val aspect: Double,
     val sharpness: Double,
+    /** Hafif yumuşatılmış görüntüde netlik (gürültüden az etkilenir). */
+    val sharpSmooth: Double = 0.0,
+    /** Gürültü tahmini (gri seviye standart sapması, analiz boyutunda). */
+    val noise: Double = 0.0,
     val brightness: Double,
     val highlights: Double,
     val shadows: Double,

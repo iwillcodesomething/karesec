@@ -15,6 +15,7 @@ data class Scored(
     val hint: Boolean,
     val score: Double,
     var weak: Boolean = false,
+    val flaws: List<String> = emptyList(),
     var dup: Long = 0,
     var scene: Long = 0,
 ) {
@@ -43,15 +44,43 @@ object Composer {
         return out
     }
 
+    /** Gürültü bu turdaki ortanca değerin bu katını ve mutlak alt sınırı aşarsa kusur sayılır. */
+    const val NOISE_REL = 2.0
+    const val NOISE_ABS = 5.0
+    /** Aynı seriden daha net bir kare varsa ve bu kare onun bu oranının altındaysa bulanık sayılır. */
+    const val BLUR_REL = 0.45
+
+    /**
+     * Ölçülebilir kusurlar (ayrıntı görüntüsünden). Bunlar teknik ölçümdür; "kötü fotoğraf" hükmü değildir.
+     * Gece karesi gibi bilerek karanlık çekimler yalnız aşırı uçta işaretlenir; seri içinde ise
+     * aynı karenin daha iyi pozlanmış eşi varken işaretlenir.
+     */
+    fun defects(x: Item, mates: List<Item>, poolNoise: Double): List<String> {
+        val d = x.detail ?: return emptyList()
+        val out = ArrayList<String>()
+        if (d.noise > maxOf(NOISE_ABS, NOISE_REL * poolNoise)) out.add("gürültülü")
+        val others = mates.filter { it.id != x.id && it.detail != null }.map { it.detail!! }
+        val bestSharp = others.maxOfOrNull { it.sharpSmooth } ?: 0.0
+        if (bestSharp > 0 && d.sharpSmooth < BLUR_REL * bestSharp) out.add("bulanık")
+        val brighter = others.maxOfOrNull { it.brightness } ?: 0.0
+        if (d.brightness < 0.12 || (d.brightness < 0.55 * brighter && d.shadows > 0.15)) out.add("karanlık")
+        val clipped = others.minOfOrNull { it.highlights } ?: 1.0
+        if (d.highlights > 0.25 || (d.highlights > 0.08 && d.highlights > 4 * clipped + 0.02)) out.add("patlamış")
+        return out
+    }
+
     fun scorePool(items: Collection<Item>, request: Request, likedEmbs: List<FloatArray> = emptyList(), meActive: Boolean = false): List<Scored> {
         val pool = items.filter { it.detail != null && it.preview != null }
         if (pool.isEmpty()) return emptyList()
         val d = pool.map { it.detail!! }
-        val sharp = pct(d.map { it.sharpness })
+        val sharp = pct(d.map { it.sharpSmooth })
         val exposure = pct(d.map { 1 - min(1.0, it.highlights * 4 + it.shadows * 3) - abs(it.brightness - 0.5) * 0.6 })
         val rng = pct(d.map { it.range })
         val color = pct(d.map { it.colorfulness })
         val fit = d.map { v -> val c = v.crops.getValue("4:5"); c.detailKept * (if (c.facesInside) 1.0 else 0.6) }
+        val poolNoise = ImageOps.percentile(d.map { it.noise }, 50.0)
+        val dups = Grouping.duplicateGroups(pool)
+        val byDup = pool.groupBy { dups.getValue(it.id) }
         var taste: FloatArray? = null
         if (likedEmbs.isNotEmpty()) {
             val sum = FloatArray(likedEmbs[0].size)
@@ -59,7 +88,8 @@ object Composer {
             taste = ImageOps.l2normalize(sum)
         }
         val out = pool.mapIndexed { i, x ->
-            val q = 0.35 * sharp[i] + 0.25 * exposure[i] + 0.15 * rng[i] + 0.10 * color[i] + 0.15 * fit[i]
+            val flaws = defects(x, byDup.getValue(dups.getValue(x.id)), poolNoise)
+            val q = 0.40 * sharp[i] + 0.25 * exposure[i] + 0.10 * rng[i] + 0.10 * color[i] + 0.15 * fit[i] - 0.35 * flaws.size
             val hint = x.preview!!.screenHint || x.preview!!.docHint
             var pref = 0.0
             if (x.liked) pref += 0.25
@@ -73,12 +103,12 @@ object Composer {
                 } else if (x.detail!!.faces > 0) pref += 0.15
             }
             if (hint && !request.wantsScreens) pref -= 0.4
-            Scored(x, sharp[i], q, fit[i], hint, q + pref)
+            Scored(x, sharp[i], q, fit[i], hint, q + pref, flaws = flaws)
         }
         val cut = ImageOps.percentile(out.map { it.quality }, 25.0)
         for (s in out) {
-            // Göreli "zayıf": bu turun alt çeyreğinde VE netlikte de alt çeyrekte.
-            s.weak = (s.quality <= cut && s.sharpPct < 0.25) || (s.hint && !request.wantsScreens)
+            // Ölçülen kusur, ya da bu turun alt çeyreğinde VE netlikte de alt çeyrekte olmak.
+            s.weak = s.flaws.isNotEmpty() || (s.quality <= cut && s.sharpPct < 0.25) || (s.hint && !request.wantsScreens)
         }
         return out
     }
