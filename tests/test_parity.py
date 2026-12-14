@@ -2,7 +2,7 @@
 
 Ortak dosyalar Kotlin testinde üretilir (android/engine/.../eval/ParityTest.kt, KARESEC_PARITY_WRITE=1):
 aynı ölçülmüş adaylarla iki motor aynı grupları, olayları, ayrıntı sırasını, kusurları, gönderileri ve
-gerekçeleri vermelidir. Görüntü ölçüleri (netlik, gürültü, pozlama) aynı PNG'lerde toleransla karşılaştırılır.
+gerekçeleri vermelidir. Görüntü ölçüleri (netlik, gürültü, pozlama) iki dilde aynı formülle çizilen görüntülerde toleransla karşılaştırılır.
 Görüntüler çizilmiş sahnelerdir; gerçek fotoğraf veya kişisel veri değildir.
 """
 from __future__ import annotations
@@ -71,11 +71,64 @@ def test_decisions_match_kotlin(path):
     assert reps == exp["replacement"]
 
 
-def test_measurements_match_kotlin():
+# --- Ortak görüntüler: Kotlin SharedImages ile birebir aynı tamsayı formülü (repoya görüntü dosyası girmez) ---
+W, H = 128, 96
+M32 = 0xFFFFFFFF
+
+
+def _h(x, y, s):
+    n = (x * 374761393 + y * 668265263 + s * 1274126177) & M32
+    n = ((n ^ (n >> 13)) * 1274126177) & M32
+    n ^= n >> 16
+    return n & 0xFF
+
+
+def _box_h(ch, r):
+    out = np.zeros_like(ch)
+    for k in range(-r, r + 1):
+        idx = np.clip(np.arange(W) + k, 0, W - 1)
+        out += ch[:, :, idx]
+    return out // (2 * r + 1)
+
+
+def _box_v(ch, r):
+    out = np.zeros_like(ch)
+    for k in range(-r, r + 1):
+        idx = np.clip(np.arange(H) + k, 0, H - 1)
+        out += ch[:, idx, :]
+    return out // (2 * r + 1)
+
+
+def shared_image(name):
+    ys, xs = np.mgrid[0:H, 0:W]
+    hv = np.vectorize(_h)
+    if name == "doc":
+        text = (xs >= 16) & (xs < W - 16) & (ys >= 12) & (ys < H - 12) & ((ys // 6) % 2 == 0) & ((xs // 4) % 3 != 0)
+        v = np.where(text, 40, 240).astype(np.int64)
+        ch = np.stack([v, v, v])
+    else:
+        t = hv(xs // 3, ys // 3, 7).astype(np.int64)
+        ch = np.stack([t, t * 3 // 4 + hv(xs // 7, ys // 7, 8) // 4, 255 - t])
+        if name == "blur":
+            ch = _box_v(_box_h(ch, 2), 2)
+        elif name == "motion":
+            ch = _box_h(ch, 3)
+        elif name == "dark":
+            ch = ch * 30 // 100
+        elif name == "bright":
+            ch = np.minimum(255, ch * 230 // 100)
+        amp = 34 if name == "noise" else 4
+        ch = np.stack([np.clip(ch[c] + hv(xs, ys, 9 + c) % (2 * amp + 1) - amp, 0, 255) for c in range(3)])
+    return np.ascontiguousarray(np.moveaxis(ch, 0, -1).astype(np.uint8))
+
+
+def test_measurements_match_kotlin(tmp_path):
+    from PIL import Image
+
     m = json.loads((DIR / "measure.json").read_text())
-    assert m, "ölçü dosyası boş"
+    assert len(m) >= 7, "ölçü dosyası eksik"
     for name, want in m.items():
-        rgb, _, _ = analysis.load_rgb(DIR / "img" / f"{name}.png", 1024)
+        rgb = shared_image(name)
         g = analysis.gray_k(rgb)
         gs = analysis.gaussian5(g)
         got = {
@@ -86,11 +139,12 @@ def test_measurements_match_kotlin():
         }
         for k, v in got.items():
             assert v == pytest.approx(want[k], rel=1e-3, abs=1e-4), f"{name}.{k}"
-        # Belge ipucu: iki motor aynı karara varmalı (eşikler aynı, gri/doygunluk hesabı küçük farklı).
-        preview, _ = analysis.analyze_preview(DIR / "img" / f"{name}.png")
+        # Belge ipucu: iki motor aynı karara varmalı (geçici dosya; repoya girmez).
+        path = tmp_path / f"{name}.png"
+        Image.fromarray(rgb).save(path)
+        preview, _ = analysis.analyze_preview(path)
         assert preview["doc_hint"] == want["doc_hint"], f"{name}.doc_hint"
 
 
 def test_fixtures_present():
     assert len(CASES) >= 4
-    assert np.all([(DIR / "img" / f"{n}.png").exists() for n in json.loads((DIR / "measure.json").read_text())])

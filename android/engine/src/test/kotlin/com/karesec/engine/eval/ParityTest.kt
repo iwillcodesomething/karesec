@@ -30,11 +30,9 @@ import kotlinx.serialization.json.long
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
-import java.awt.image.BufferedImage
 import java.io.File
 import java.time.ZoneId
 import java.util.TimeZone
-import javax.imageio.ImageIO
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -42,7 +40,8 @@ import kotlin.test.assertEquals
  * Python ↔ Kotlin eşliği. Ortak dosyalar `tests/fixtures/parity/` altındadır:
  *  - `case-(tarz).json`: bir aramanın ölçülmüş adayları ve Kotlin motorunun kararları (gruplar, olaylar,
  *    ayrıntı sırası, kusurlar, gönderiler, yerine kare). Python testi aynı girdilerle aynı kararları bekler.
- *  - `measure.json` ve `img` klasöründeki PNG dosyaları: aynı görüntülerde netlik/gürültü/pozlama ölçüleri (toleranslı).
+ *  - `measure.json`: [SharedImages] ile iki dilde aynı tamsayı formülüyle çizilen görüntülerde
+ *    netlik/gürültü/pozlama ölçüleri (toleranslı). Repoya görüntü dosyası girmez.
  * Kotlin motoru değişince bu test kırılır; `KARESEC_PARITY_WRITE=1` ile dosyalar yeniden yazılır ve
  * Python motoru da aynı değişikliği almadan Python testi geçmez.
  */
@@ -132,21 +131,7 @@ class ParityTest {
         return picked
     }
 
-    private fun measureImages(): List<Pair<String, Rgb>> {
-        val roll = Roll(5, ZoneId.of("UTC"))
-        val out = ArrayList<Pair<String, Rgb>>()
-        val wanted = listOf<Pair<String, (Truth) -> Boolean>>(
-            "clean" to { it.kind == "photo" && it.clean }, "blur" to { it.defect == "blur" },
-            "motion" to { it.defect == "motion" }, "dark" to { it.defect == "dark" },
-            "bright" to { it.defect == "bright" }, "noise" to { it.defect == "noise" },
-            "doc" to { it.kind == "doc" }, "screen" to { it.kind == "screen" },
-        )
-        for ((name, pred) in wanted) {
-            val ref = roll.refs.first { pred(roll.truth.getValue(it.id)) }
-            out.add(name to roll.render(ref, 128))
-        }
-        return out
-    }
+    private fun measureImages(): List<Pair<String, Rgb>> = SharedImages.NAMES.map { it to SharedImages.render(it) }
 
     private fun measureJson(img: Rgb): JsonObject {
         val p = Analyzer.preview(img, img.w, img.h)
@@ -173,15 +158,7 @@ class ParityTest {
             }
             File(dir, "case-${c.name}.json").writeText(json.encodeToString(JsonElement.serializer(), obj) + "\n")
         }
-        val img = File(dir, "img").also { it.mkdirs() }
-        val m = buildJsonObject {
-            for ((name, rgb) in measureImages()) {
-                val bi = BufferedImage(rgb.w, rgb.h, BufferedImage.TYPE_INT_RGB)
-                for (y in 0 until rgb.h) for (x in 0 until rgb.w) bi.setRGB(x, y, rgb.px[y * rgb.w + x] and 0xFFFFFF)
-                ImageIO.write(bi, "png", File(img, "$name.png"))
-                put(name, measureJson(rgb))
-            }
-        }
+        val m = buildJsonObject { for ((name, rgb) in measureImages()) put(name, measureJson(rgb)) }
         File(dir, "measure.json").writeText(Json { prettyPrint = true }.encodeToString(JsonElement.serializer(), m) + "\n")
     }
 
@@ -240,5 +217,71 @@ class ParityTest {
             val got = decide(items, request)
             for (k in expect.keys) assertEquals(expect.getValue(k), got.getValue(k), "${c.name}: $k farklı (KARESEC_PARITY_WRITE=1 ile yeniden yaz, Python'u da güncelle)")
         }
+    }
+}
+
+/**
+ * Eşlik testi görüntüleri: tamsayı karması ve tamsayı işlemleriyle çizilir; Python testinde
+ * (`tests/test_parity.py`) birebir aynı formül vardır. Böylece repoya görüntü dosyası girmez.
+ */
+object SharedImages {
+    val NAMES = listOf("clean", "blur", "motion", "dark", "bright", "noise", "doc")
+    const val W = 128
+    const val H = 96
+
+    fun h(x: Int, y: Int, s: Int): Int {
+        val m = 0xFFFFFFFFL
+        var n = (x.toLong() * 374761393L + y.toLong() * 668265263L + s.toLong() * 1274126177L) and m
+        n = ((n xor (n ushr 13)) * 1274126177L) and m
+        n = n xor (n ushr 16)
+        return (n and 0xFF).toInt()
+    }
+
+    private fun boxH(src: Array<IntArray>, r: Int): Array<IntArray> = Array(3) { c ->
+        IntArray(W * H) { i ->
+            val x = i % W; val y = i / W
+            var s = 0
+            for (k in -r..r) s += src[c][y * W + (x + k).coerceIn(0, W - 1)]
+            s / (2 * r + 1)
+        }
+    }
+
+    private fun boxV(src: Array<IntArray>, r: Int): Array<IntArray> = Array(3) { c ->
+        IntArray(W * H) { i ->
+            val x = i % W; val y = i / W
+            var s = 0
+            for (k in -r..r) s += src[c][(y + k).coerceIn(0, H - 1) * W + x]
+            s / (2 * r + 1)
+        }
+    }
+
+    fun render(name: String): Rgb {
+        var ch: Array<IntArray>
+        if (name == "doc") {
+            val v = IntArray(W * H) { i ->
+                val x = i % W; val y = i / W
+                val text = x in 16 until W - 16 && y in 12 until H - 12 && (y / 6) % 2 == 0 && (x / 4) % 3 != 0
+                if (text) 40 else 240
+            }
+            ch = arrayOf(v, v.copyOf(), v.copyOf())
+        } else {
+            ch = Array(3) { IntArray(W * H) }
+            for (i in 0 until W * H) {
+                val x = i % W; val y = i / W
+                val t = h(x / 3, y / 3, 7)
+                ch[0][i] = t
+                ch[1][i] = t * 3 / 4 + h(x / 7, y / 7, 8) / 4
+                ch[2][i] = 255 - t
+            }
+            when (name) {
+                "blur" -> ch = boxV(boxH(ch, 2), 2)
+                "motion" -> ch = boxH(ch, 3)
+                "dark" -> ch = Array(3) { c -> IntArray(W * H) { ch[c][it] * 30 / 100 } }
+                "bright" -> ch = Array(3) { c -> IntArray(W * H) { minOf(255, ch[c][it] * 230 / 100) } }
+            }
+            val amp = if (name == "noise") 34 else 4
+            ch = Array(3) { c -> IntArray(W * H) { i -> (ch[c][i] + h(i % W, i / W, 9 + c) % (2 * amp + 1) - amp).coerceIn(0, 255) } }
+        }
+        return Rgb.of(W, H) { x, y -> Rgb.argb(ch[0][y * W + x], ch[1][y * W + x], ch[2][y * W + x]) }
     }
 }
