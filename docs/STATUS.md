@@ -33,7 +33,7 @@ Gelen kareler uygulamanın kendi alanında küçültülmüş kopya olarak tutulu
 
 | Konu | Risk |
 |---|---|
-| **0.4 arayüz ve bulut kodu derlenmedi** | Android modülü yalnız CI'da derlenebiliyor ve GitHub Actions bütçesi derlemeyi durduruyor. Motor kısmı test edildi; seçici, paylaşım ve havuz kodu hiç derlenmedi. Yeni APK için Actions bütçesinin açılması gerekiyor. |
+| 0.4 telefonda | APK CI'da derlendi ve yayımlandı (0.4.6, internet izni yok denetimi geçti); telefonda henüz açılmadı. |
 | Seçicide bulut kareleri | S25+'ta seçicinin bulut uygulaması olarak Google Fotoğraflar'ı kullanıp kullanmadığı doğrulanmadı. Görünmezse seçici ayarlarından Google Fotoğraflar seçilir. |
 | Tek seçim sınırı | `MediaStore.getPickImagesMaxLimit()` değeri cihazda okunuyor; S25+'taki sayı bilinmiyor. |
 | Paylaşımla yalnız bulutta duran kare | Google Fotoğraflar'ın paylaşımda bulut karesini indirip gönderdiği ve kaç kareye kadar izin verdiği doğrulanmadı. |
@@ -49,8 +49,6 @@ Gelen kareler uygulamanın kendi alanında küçültülmüş kopya olarak tutulu
 Gerçek kullanıcı değerlendirmesi yapılmadı; hepsi **bekliyor** ([EVALUATION.md](EVALUATION.md)).
 
 ## Canlı deneme adımları (Ekrem, S25+, yaklaşık 10 dakika)
-
-Not: 0.4 APK'si henüz yok (Actions bütçesi). Aşağıdaki 1–4 bugünkü 0.3 APK'siyle de denenebilir; 5–7 0.4 ister.
 
 1. Telefonda GitHub'a giriş yapılmış tarayıcıda `https://github.com/iwillcodesomething/karesec/releases/latest/download/KareSec.apk` adresini aç ve indir.
 2. Dosyayı aç; "bilinmeyen uygulamalar" uyarısında bu kaynak için izin ver ve kur.

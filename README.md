@@ -4,7 +4,7 @@ Google Fotoğraflar bulutundan ve telefonundaki galeriden, gönderiyi senin yeri
 
 Başarı ölçütü bütün arşivi taramak değil, makul sayıda kareye bakarak paylaşmak isteyeceğin bir veya birkaç gönderiyi az işlemle bulmaktır.
 
-> **Durum:** APK GitHub Actions'ta derleniyor; **gerçek telefonda henüz denenmedi**. Google 2025'ten beri bulut arşivini kullanıcı seçimi olmadan okumaya izin vermediği için bulut kareleri Android seçicisiyle ya da Google Fotoğraflar'daki Paylaş ile bir kez toplu verilir; hangi karelerin gönderi olacağını KareSeç seçer. 0.4 (bulut) kodu yazıldı ama Actions bütçesi yüzünden henüz APK olarak derlenmedi. Ayrıntılar: [docs/STATUS.md](docs/STATUS.md), [docs/DECISIONS.md](docs/DECISIONS.md).
+> **Durum:** APK GitHub Actions'ta derleniyor; **gerçek telefonda henüz denenmedi**. Google 2025'ten beri bulut arşivini kullanıcı seçimi olmadan okumaya izin vermediği için bulut kareleri Android seçicisiyle ya da Google Fotoğraflar'daki Paylaş ile bir kez toplu verilir; hangi karelerin gönderi olacağını KareSeç seçer. Ayrıntılar: [docs/STATUS.md](docs/STATUS.md), [docs/DECISIONS.md](docs/DECISIONS.md).
 
 ## Android: kurulum
 
