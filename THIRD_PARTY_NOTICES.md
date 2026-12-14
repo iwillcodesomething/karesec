@@ -27,7 +27,7 @@ KareSeç paketi yalnızca KareSeç kaynak kodunu ve arayüz dosyalarını içeri
 |---|---|---|
 | OpenCV 4.12.0 Android (`org.opencv:opencv`, Maven Central) | Apache-2.0, https://opencv.org/license/ | DNN çıkarımı, yüz bulma ve eşleştirme |
 | Kotlin standart kitaplığı, kotlinx.coroutines, kotlinx.serialization | Apache-2.0, https://github.com/JetBrains/kotlin | Çalışma zamanı |
-| AndroidX (Core, Activity, Lifecycle, Compose, Material 3) | Apache-2.0, https://developer.android.com/jetpack/androidx | Arayüz |
+| AndroidX (Core, Activity, Lifecycle, Compose, Material 3, ExifInterface) | Apache-2.0, https://developer.android.com/jetpack/androidx | Arayüz |
 | MobileNetV2 2022apr, YuNet 2023mar, SFace 2021dec int8 (ONNX) | Aşağıdaki tabloya bakın | APK içinde `assets/models/` |
 
 ## Model ağırlıkları (Python paketine dahil değil; Android APK'ya dahil)

@@ -13,6 +13,7 @@ import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.Image
@@ -88,11 +89,32 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) handleShare(intent)
         setContent {
             MaterialTheme(colorScheme = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()) {
                 App(vm)
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleShare(intent)
+    }
+
+    /** Google Fotoğraflar'da seçilip "Paylaş > KareSeç" ile gönderilen kareler. */
+    private fun handleShare(intent: Intent?) {
+        val uris: List<Uri> = when (intent?.action) {
+            Intent.ACTION_SEND -> listOfNotNull(
+                if (Build.VERSION.SDK_INT >= 33) intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+                else @Suppress("DEPRECATION") intent.getParcelableExtra(Intent.EXTRA_STREAM),
+            )
+            Intent.ACTION_SEND_MULTIPLE ->
+                (if (Build.VERSION.SDK_INT >= 33) intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java)
+                else @Suppress("DEPRECATION") intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM)) ?: emptyList()
+            else -> emptyList()
+        }
+        if (uris.isNotEmpty()) vm.importCloud(uris, "share")
     }
 }
 
@@ -109,6 +131,10 @@ fun App(vm: KareViewModel) {
     val snackbar = remember { SnackbarHostState() }
     var settings by remember { mutableStateOf(false) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { vm.refreshAccess() }
+    val limit = remember { vm.pickLimit().coerceAtLeast(2) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(limit)) { uris ->
+        vm.importCloud(uris, "picker")
+    }
 
     // İzin, ayarlardan dönünce değişmiş olabilir (Android 14 kısmi erişim).
     val owner = LocalLifecycleOwner.current
@@ -131,7 +157,12 @@ fun App(vm: KareViewModel) {
         LazyColumn(Modifier.fillMaxSize().padding(pad), contentPadding = androidx.compose.foundation.layout.PaddingValues(12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item { AccessCard(vm.access, onAsk = { launcher.launch(permissions()) }, onSettings = { openAppSettings(ctx) }) }
-            item { SearchCard(vm, enabled = vm.ready && vm.access != Access.NONE && !snap.running) }
+            item {
+                CloudCard(vm, limit, onPick = {
+                    picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                })
+            }
+            item { SearchCard(vm, enabled = vm.ready && (vm.access != Access.NONE || vm.cloudCount > 0) && !snap.running && vm.importing == null) }
             if (snap.status != "new") item { ProgressCard(vm) }
             itemsIndexed(snap.posts, key = { _, p -> p.id }) { i, p -> PostCard(vm, i, p, snap.items, editable = !snap.running) }
             if (snap.posts.isNotEmpty() || snap.status in setOf("done", "cancelled")) item { SteerCard(vm, enabled = !snap.running) }
@@ -168,7 +199,41 @@ private fun AccessCard(access: Access, onAsk: () -> Unit, onSettings: () -> Unit
                 }
             }
             Text(
-                "Not: Yalnız bu telefonda bulunan fotoğraflar taranır. Google Fotoğraflar'da olup telefonda olmayan kareler, Google'ın 2025 kısıtı nedeniyle bu sürümde görünmez.",
+                "Galeri izni telefondaki fotoğrafları kapsar. Yalnız bulutta duran kareler için aşağıdaki Google Fotoğraflar kartını kullan.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun CloudCard(vm: KareViewModel, limit: Int, onPick: () -> Unit) {
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("Google Fotoğraflar (bulut)", fontWeight = FontWeight.SemiBold)
+            Text(
+                "Google, 2025'ten beri uygulamaların bulut arşivini kendi başına okumasına izin vermiyor. " +
+                    "Bulut karelerini KareSeç'e bir kez büyük bir parça hâlinde ver; hangilerinin gönderi olacağını KareSeç seçer.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+            Text(
+                "İpucu: açılan seçicide Albümler sekmesinden bir albüm ya da bir dönem aç ve çok sayıda kare işaretle (tek seferde en çok $limit). " +
+                    "Daha fazlası için tekrar ekle. Google Fotoğraflar uygulamasında kareleri seçip Paylaş > KareSeç de olur.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            val imp = vm.importing
+            if (imp != null) {
+                Text("Kareler alınıyor: ${imp.first}/${imp.second} (bulutta duranları Google Fotoğraflar indiriyor)")
+                LinearProgressIndicator(progress = { if (imp.second == 0) 0f else imp.first.toFloat() / imp.second }, modifier = Modifier.fillMaxWidth())
+            } else {
+                Text("Bulut havuzu: ${vm.cloudCount} kare", style = MaterialTheme.typography.labelLarge)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = onPick, enabled = imp == null && !vm.snap.running) { Text("Google Fotoğraflar'dan ekle") }
+                if (vm.cloudCount > 0) OutlinedButton(onClick = vm::clearCloud, enabled = imp == null && !vm.snap.running) { Text("Havuzu boşalt") }
+            }
+            Text(
+                "Seçicide bulut kareleri görünmüyorsa: seçicinin sağ üstündeki menüden ayarları açıp bulut medya uygulaması olarak Google Fotoğraflar'ı seç.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
@@ -191,6 +256,12 @@ private fun SearchCard(vm: KareViewModel, enabled: Boolean) {
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 vm.rangeOptions().forEach { (label, a, b) ->
                     FilterChip(selected = vm.rangeLabel == label, onClick = { vm.setRange(label, a, b) }, label = { Text(label) })
+                }
+            }
+            if (vm.cloudCount > 0) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FilterChip(selected = !vm.cloudOnly, onClick = { vm.cloudOnly = false }, label = { Text("Galeri + bulut") })
+                    FilterChip(selected = vm.cloudOnly, onClick = { vm.cloudOnly = true }, label = { Text("Yalnız Google Fotoğraflar seçimi") })
                 }
             }
             Button(onClick = { vm.find() }, enabled = enabled, modifier = Modifier.fillMaxWidth().height(52.dp)) {
@@ -221,7 +292,7 @@ private fun ProgressCard(vm: KareViewModel) {
             Text(
                 "İncelenen: ${s.previews}/${s.budgetPreviews} önizleme, ${s.details}/${s.budgetDetails} ayrıntı" +
                     (if (s.reused > 0) " · önbellekten ${s.reused}" else "") +
-                    (if (s.libraryCount > 0) " · telefonda ${s.libraryCount} fotoğraf" else ""),
+                    (if (s.libraryCount > 0) " · erişilebilen ${s.libraryCount} fotoğraf" else ""),
                 style = MaterialTheme.typography.bodySmall,
             )
             if (s.running) OutlinedButton(onClick = { vm.stop() }) { Text("Durdur") }
@@ -361,6 +432,8 @@ private fun SettingsDialog(vm: KareViewModel, onClose: () -> Unit) {
                     Text(
                         "KareSeç'in internet izni yoktur; fotoğraflar, yüz bilgileri ve ölçümler bu telefondan çıkmaz. " +
                             "Asıl fotoğraflar silinmez, değiştirilmez, taşınmaz. Paylaş ve Galeriye kaydet yeni kopyalar üretir. " +
+                            "Google Fotoğraflar'dan eklenen karelerin küçültülmüş kopyaları yalnız uygulamanın kendi alanında durur; \"Havuzu boşalt\" ile silinir. " +
+                            "Bulutta duran kareyi indiren, KareSeç değil Android seçicisi ya da Google Fotoğraflar'dır. " +
                             "İnsanların görünüşü puanlanmaz.",
                         style = MaterialTheme.typography.bodySmall,
                     )

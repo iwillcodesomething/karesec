@@ -22,6 +22,8 @@ data class MediaRef(
     val favorite: Boolean = false,
     val mime: String? = null,
     val sizeBytes: Long = 0,
+    /** Google Fotoğraflar bulutundan (sistem fotoğraf seçicisi veya paylaşım) alınmış kopya. */
+    val cloud: Boolean = false,
 ) {
     fun day(zone: ZoneId = ZoneId.systemDefault()): String? =
         takenMs?.let { Instant.ofEpochMilli(it).atZone(zone).toLocalDate().toString() }

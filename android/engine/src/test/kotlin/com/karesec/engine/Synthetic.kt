@@ -83,6 +83,8 @@ class FakeLibrary(
     val screenshots: Int = 20,
     val undated: Int = 0,
     val detailSize: Int = 320,
+    /** Buluttan alınmış (2019) kare sayısı; negatif kimlikli, 12'lik günler hâlinde. */
+    val cloud: Int = 0,
     start: LocalDate = LocalDate.of(2024, 1, 1),
 ) : Library {
     val refs = ArrayList<MediaRef>()
@@ -110,6 +112,12 @@ class FakeLibrary(
             shots.add(id)
             refs.add(MediaRef(id, ms, ms, "Screenshots", "Pictures/Screenshots/", 1080, 2340))
             id++
+        }
+        for (k in 0 until cloud) {
+            val cid = -(k + 1L)
+            val ms = LocalDate.of(2019, 6, 1).plusDays((k / 12 * 5).toLong()).atTime(9 + k % 12, 0).atZone(zone).toInstant().toEpochMilli()
+            spec[cid] = Triple(5000 + (k / 12) * 10 + k % 4, k % 12, k % 5 == 4)
+            refs.add(MediaRef(cid, ms, ms, "Google Fotoğraflar seçimi", "KareSec/cloud/", 2048, 1536, cloud = true))
         }
         for (k in 0 until undated) {
             spec[id] = Triple(9000 + k, k, false)

@@ -110,6 +110,34 @@ class SearchTest {
     }
 
     @Test
+    fun cloudPicksAreAlwaysSampled() {
+        // Büyük yerel galeri + küçük bulut seçimi: bulut kareleri ayrı kaynak olarak incelenir.
+        val lib = FakeLibrary(days = 60, perDay = 12, cloud = 48)
+        val s = Search(lib, NoVision, MemoryCache()).run(request(previews = 200, details = 30))
+        val cloudSeen = s.items.values.count { it.ref.cloud }
+        assertTrue(cloudSeen >= 16, "bulut kareleri az incelendi: $cloudSeen")
+        assertTrue(s.items.values.any { !it.ref.cloud })
+        assertTrue(s.previews <= 200)
+    }
+
+    @Test
+    fun cloudOnlyUsesOnlyCloudPicks() {
+        val lib = FakeLibrary(days = 20, cloud = 36)
+        val s = Search(lib, NoVision, MemoryCache()).run(request().copy(cloudOnly = true))
+        assertTrue(s.items.isNotEmpty())
+        assertTrue(s.items.values.all { it.ref.cloud })
+        assertTrue(s.posts.isNotEmpty())
+        assertTrue(s.posts.flatMap { it.ids }.all { it < 0 })
+    }
+
+    @Test
+    fun cloudOnlyWithoutPicksSaysSo() {
+        val s = Search(FakeLibrary(days = 5), NoVision, MemoryCache()).run(request().copy(cloudOnly = true))
+        assertEquals("empty", s.status)
+        assertTrue("Google Fotoğraflar" in s.phase)
+    }
+
+    @Test
     fun screenshotsAreSkippedByDefault() {
         val lib = FakeLibrary(screenshots = 40)
         val s = Search(lib, NoVision, MemoryCache()).run(request())

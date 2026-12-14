@@ -22,6 +22,8 @@ data class Request(
     val older: Boolean = false,
     val seed: Int = 0,
     val wantsScreens: Boolean = false,
+    /** Yalnız Google Fotoğraflar'dan alınmış (bulut) kareler arasında ara. */
+    val cloudOnly: Boolean = false,
 ) {
     init {
         require(previews in 1..MAX_PREVIEWS && details in 1..MAX_DETAILS) {

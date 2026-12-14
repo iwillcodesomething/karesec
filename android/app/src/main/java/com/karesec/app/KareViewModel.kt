@@ -62,7 +62,8 @@ class KareViewModel(app: Application) : AndroidViewModel(app) {
     private val ctx = app.applicationContext
     private val store = JsonStore(ctx.filesDir)
     private val db = AnalysisDb(ctx)
-    val library = MediaLibrary(ctx)
+    val cloud = CloudStore(ctx)
+    val library = Photos(MediaLibrary(ctx), cloud) { access != Access.NONE }
     val exporter = Exporter(ctx, library)
 
     private var vision: Vision = NoVision
@@ -81,6 +82,10 @@ class KareViewModel(app: Application) : AndroidViewModel(app) {
     var range by mutableStateOf<Pair<String?, String?>>(null to null)
     var rangeLabel by mutableStateOf("Tümü")
     var cacheCount by mutableStateOf(0L); private set
+    var cloudCount by mutableStateOf(cloud.count()); private set
+    var cloudOnly by mutableStateOf(false)
+    /** Buluttan kare alınırken "i/n" ilerlemesi; null ise iş yok. */
+    var importing by mutableStateOf<Pair<Int, Int>?>(null); private set
 
     init {
         refreshAccess()
@@ -161,7 +166,8 @@ class KareViewModel(app: Application) : AndroidViewModel(app) {
 
     /** "Bana gönderi bul": yeni arama. */
     fun find() {
-        val req = Request(style = style, start = range.first, end = range.second, seed = (System.currentTimeMillis() % 100000).toInt())
+        val req = Request(style = style, start = range.first, end = range.second, seed = (System.currentTimeMillis() % 100000).toInt(),
+            cloudOnly = cloudOnly && cloudCount > 0)
         metrics = metrics.copy(searches = metrics.searches + 1).action()
         start(req, base = null)
     }
@@ -190,7 +196,10 @@ class KareViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun start(req: Request, base: Session?) {
         if (snap.running) return
-        if (access == Access.NONE) { message = "Önce fotoğraflara erişim izni ver."; return }
+        if (access == Access.NONE && cloudCount == 0) {
+            message = "Önce galeri izni ver ya da Google Fotoğraflar'dan kare ekle."; return
+        }
+        if (importing != null) { message = "Google Fotoğraflar'dan kareler alınıyor; bitince ara."; return }
         cancel.set(false)
         val p = prefs
         val engine = Search(library, vision, db, p)
@@ -333,6 +342,45 @@ class KareViewModel(app: Application) : AndroidViewModel(app) {
     fun clearMe() { prefs = prefs.copy(meRefs = emptyList()); persist(); message = "\"Bu benim\" bilgileri silindi." }
 
     fun resetPrefs() { prefs = Prefs(); persist(); message = "Beğeniler ve \"Bu benim\" bilgileri sıfırlandı." }
+
+    // ---------- Google Fotoğraflar (bulut) ----------
+
+    /** Sistem seçicisinin bu cihazda izin verdiği en çok kare sayısı. */
+    fun pickLimit(): Int = if (Build.VERSION.SDK_INT >= 33) android.provider.MediaStore.getPickImagesMaxLimit() else 100
+
+    /** Sistem fotoğraf seçicisinden ya da "Paylaş > KareSeç" ile gelen kareleri alır. */
+    fun importCloud(uris: List<android.net.Uri>, origin: String) {
+        if (uris.isEmpty()) return
+        if (importing != null) { message = "Önceki kareler hâlâ alınıyor."; return }
+        importing = 0 to uris.size
+        viewModelScope.launch(Dispatchers.IO) {
+            val r = cloud.import(uris, origin) { i, n -> viewModelScope.launch(Dispatchers.Main) { importing = i to n } }
+            val count = cloud.count()
+            withContext(Dispatchers.Main) {
+                importing = null
+                cloudCount = count
+                if (r.added > 0) cloudOnly = true
+                message = buildString {
+                    append("${r.added} kare Google Fotoğraflar'dan eklendi")
+                    if (r.duplicate > 0) append(", ${r.duplicate} tanesi zaten vardı")
+                    if (r.failed > 0) append(", ${r.failed} tanesi okunamadı")
+                    append(". Toplam bulut havuzu: $count kare.")
+                }
+            }
+        }
+    }
+
+    fun clearCloud() {
+        if (snap.running || importing != null) return
+        if (session?.items?.keys?.any { it < 0 } == true) clearSession()
+        viewModelScope.launch(Dispatchers.IO) {
+            cloud.clear()
+            withContext(Dispatchers.Main) {
+                cloudCount = 0; cloudOnly = false
+                message = "Buluttan alınan kopyalar silindi. Google Fotoğraflar'daki asıl kareler duruyor."
+            }
+        }
+    }
 
     fun clearCache() {
         viewModelScope.launch(Dispatchers.IO) {

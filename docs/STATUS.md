@@ -1,12 +1,17 @@
-# Durum — 14 Aralık 2026 (Android 0.3)
+# Durum — 14 Aralık 2026 (Android 0.4: buluttan çekme)
 
 **Ana hedef Android APK (Galaxy S25+).** APK GitHub Actions'ta derlenir ve Release olarak yayımlanır. **Uygulama henüz gerçek bir telefonda çalıştırılmadı.** Aşağıdaki "otomatik sınanan" maddeleri, bilgisayarda sentetik görüntülerle koşan motor testleri ve CI'daki APK denetimleridir.
 
-## Kaynak: telefondaki fotoğraflar
+## Kaynak: Google Fotoğraflar bulutu + telefondaki galeri
 
-Google'ın 31 Mart 2025 kısıtından sonra, kullanıcıya fotoğraf seçtirmeden Google Fotoğraflar arşivini okuyan bir yol bulamadım (ayrıntılar [DECISIONS.md](DECISIONS.md) bölüm 0). Bu yüzden KareSeç telefondaki galeriyi (MediaStore) okur. **Yalnız bulutta duran Google Fotoğraflar kareleri bu sürümde görünmez.**
+Google 31 Mart 2025'ten beri uygulamaların bulut arşivini kullanıcı seçimi olmadan okumasına izin vermiyor (ayrıntı ve sıralı yollar: [DECISIONS.md](DECISIONS.md) §0, plan: [ROADMAP.md](ROADMAP.md) Aşama 5). 0.4'te bulut kareleri iki kurulumsuz yoldan gelir:
 
-## Çalışan ve otomatik sınanan (motor, bilgisayarda; `android/engine`, 25 test)
+- **Google Fotoğraflar'dan ekle:** Android'in sistem seçicisi; Albümler sekmesinde bulut albümleri de görünür. Bir albümü ya da dönemi toptan işaretlemek yeterli; gönderiyi KareSeç seçer.
+- **Google Fotoğraflar'da seç > Paylaş > KareSeç.**
+
+Gelen kareler uygulamanın kendi alanında küçültülmüş kopya olarak tutulur ("bulut havuzu"); telefondaki galeri yedek kaynak olarak kalır. Uygulamanın hâlâ internet izni yok: bulutta duran kareyi sistem ya da Google Fotoğraflar indirir. **KareSeç bulutun tamamını kendiliğinden tarayamaz; Google buna izin vermiyor.** Seçim başına 2000 kareye kadar alan Google Photos Picker API, kurulum ve internet izni gerektirdiği için sahibin kararını bekliyor.
+
+## Çalışan ve otomatik sınanan (motor, bilgisayarda; `android/engine`, 28 test)
 
 - **Bütçe:** önizleme ve ayrıntı bütçesi aşılmaz (varsayılan 400 / 40, en çok 500 / 50, en çok 3 öneri). Bütçe arşivin 8 derinlik dilimine yayılır; "Daha eski tarihlerden bul" ilk %35'i atlar.
 - **Kademeli sonuç:** her gruptan sonra öneriler güncellenir; durdurulunca tamamlanan öneriler korunur.
@@ -15,6 +20,7 @@ Google'ın 31 Mart 2025 kısıtından sonra, kullanıcıya fotoğraf seçtirmede
 - **Set kurma:** 4–8 kareli karusel veya tek kare, tekrar yok, öneriler birbirinden ayrık, zayıf kareyle doldurma yok, ölçülmüş gerekçeler.
 - **Geri bildirim:** Bunu sevdim (öneri korunur, benzerler öne alınır), Bu fotoğrafı değiştir (aynı olaydan), Bu fotoğraf kalsın, sıralama, 4:5 / 1:1 kırpma, Daha eski tarihlerden bul, Daha çok benim olduğum kareler, Başka tarz dene, Aramaya devam et (önceki kareler yeniden incelenmez, önbellek kullanılır).
 - **"Bu benim" dürüstlüğü:** işaret yoksa gerekçe bunu söyler; yüz eşleştirme yalnız işaretten sonra kullanılır.
+- **Bulut havuzu (motor):** havuz ayrı kaynak olarak her aramada örneklenir; "Yalnız Google Fotoğraflar seçimi" yalnız havuzu kullanır; havuz boşken bunu açıkça söyler.
 - **Yerel ölçümler:** kullanıcı değerlendirmesi olmayan her ölçüm "bekliyor" yazılır.
 
 ## CI'da denetlenen (her derleme)
@@ -27,6 +33,11 @@ Google'ın 31 Mart 2025 kısıtından sonra, kullanıcıya fotoğraf seçtirmede
 
 | Konu | Risk |
 |---|---|
+| **0.4 arayüz ve bulut kodu derlenmedi** | Android modülü yalnız CI'da derlenebiliyor ve GitHub Actions bütçesi derlemeyi durduruyor. Motor kısmı test edildi; seçici, paylaşım ve havuz kodu hiç derlenmedi. Yeni APK için Actions bütçesinin açılması gerekiyor. |
+| Seçicide bulut kareleri | S25+'ta seçicinin bulut uygulaması olarak Google Fotoğraflar'ı kullanıp kullanmadığı doğrulanmadı. Görünmezse seçici ayarlarından Google Fotoğraflar seçilir. |
+| Tek seçim sınırı | `MediaStore.getPickImagesMaxLimit()` değeri cihazda okunuyor; S25+'taki sayı bilinmiyor. |
+| Paylaşımla yalnız bulutta duran kare | Google Fotoğraflar'ın paylaşımda bulut karesini indirip gönderdiği ve kaç kareye kadar izin verdiği doğrulanmadı. |
+| Aktarım süresi | Yüzlerce bulut karesinin indirilip kopyalanması ne kadar sürer, bilinmiyor. |
 | Uygulamanın S25+ üzerinde açılması ve arama süresi | Hiç çalıştırılmadı. İlk öneriye kadar süre bilinmiyor. |
 | OpenCV modellerinin telefonda yüklenmesi | Aynı OpenCV 4.12 sürümüyle bilgisayarda (Python) doğrulandı; Android'de denenmedi. Açılmazsa uygulama kural tabanlı çalışır ve Ayarlar'da söyler. |
 | Galaxy'de favoriler | MediaStore `IS_FAVORITE` alanının Samsung Galeri kalpleriyle eşleşmesi doğrulanmadı; eşleşmezse favoriler kaynağı boş kalır. |
@@ -39,12 +50,16 @@ Gerçek kullanıcı değerlendirmesi yapılmadı; hepsi **bekliyor** ([EVALUATIO
 
 ## Canlı deneme adımları (Ekrem, S25+, yaklaşık 10 dakika)
 
+Not: 0.4 APK'si henüz yok (Actions bütçesi). Aşağıdaki 1–4 bugünkü 0.3 APK'siyle de denenebilir; 5–7 0.4 ister.
+
 1. Telefonda GitHub'a giriş yapılmış tarayıcıda `https://github.com/iwillcodesomething/karesec/releases/latest/download/KareSec.apk` adresini aç ve indir.
 2. Dosyayı aç; "bilinmeyen uygulamalar" uyarısında bu kaynak için izin ver ve kur.
 3. KareSeç'i aç, **İzin ver** de ve **Tümüne izin ver** seç.
 4. Hiçbir seçeneğe dokunmadan **Bana gönderi bul**. İlk öneriye kadar geçen süreyi ve önerilerin sana uyup uymadığını not et.
-5. Bir öneri hoşuna giderse **Bunu sevdim** ve **Paylaş** dene (Instagram'ı sen seçersin, otomatik paylaşım yok).
-6. Ayarlar > Yerel ölçümler > **Kopyala** ile sayıları bana gönder, bir de kısa not: paylaşmak isteyeceğin bir öneri var mıydı, hata mesajı çıktıysa metni.
+5. **Google Fotoğraflar'dan ekle**: seçicide Albümler sekmesini aç, bulut albümlerin görünüyor mu bak; bir albümden ya da bir dönemden çok sayıda kareyi işaretle. Tek seferde en çok kaç kare izin verdiğini not et.
+6. "Yalnız Google Fotoğraflar seçimi" açıkken **Bana gönderi bul**.
+7. Google Fotoğraflar'da yalnız bulutta duran birkaç kare seç, **Paylaş > KareSeç'e ekle** dene.
+8. Ayarlar > Yerel ölçümler > **Kopyala** ile sayıları bana gönder, bir de kısa not: paylaşmak isteyeceğin bir öneri var mıydı, hata mesajı çıktıysa metni.
 
 ## Önceki Mac/Python prototipi
 

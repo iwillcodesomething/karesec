@@ -84,7 +84,7 @@ jobs:
       - name: Motor testleri ve APK
         env:
           VERSION_CODE: ${{ github.run_number }}
-          VERSION_NAME: 0.3.${{ github.run_number }}
+          VERSION_NAME: 0.4.${{ github.run_number }}
         run: ./gradlew --no-daemon :engine:test :app:assembleRelease
 
       - name: APK denetimi (internet izni yok, modeller içinde)
@@ -112,15 +112,15 @@ jobs:
         with:
           tag_name: android-${{ github.run_number }}
           target_commitish: ${{ github.sha }}
-          name: KareSeç 0.3.${{ github.run_number }} (Android)
+          name: KareSeç 0.4.${{ github.run_number }} (Android)
           make_latest: true
           files: |
             android/KareSec.apk
             android/KareSec.apk.sha256
           body: |
-            KareSeç Android sürümü 0.3.${{ github.run_number }} (dal: ${{ github.ref_name }}, commit ${{ github.sha }}).
+            KareSeç Android sürümü 0.4.${{ github.run_number }} (dal: ${{ github.ref_name }}, commit ${{ github.sha }}).
 
             Kurulum: KareSec.apk dosyasını telefonda indir ve aç. Bilinmeyen kaynak uyarısında bu kez izin ver.
             Uygulamanın internet izni yoktur; fotoğraf analizi yalnız telefonda çalışır.
-            Yalnız telefonda bulunan fotoğraflar taranır. Telefonda olmayan Google Fotoğraflar kareleri bu sürümde görünmez.
+            Google Fotoğraflar bulut kareleri "Google Fotoğraflar'dan ekle" (Android seçicisi) ya da Google Fotoğraflar'da Paylaş > KareSeç ile eklenir; telefondaki galeri de taranır.
             Bu sürüm gerçek bir telefonda henüz denenmedi.

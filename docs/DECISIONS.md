@@ -2,22 +2,35 @@
 
 > 14 Aralık 2026: Ana hedef Android APK oldu (Galaxy S25+). Bölüm 0 Android sürümünü anlatır. Bölüm 1–8 Mac/Python prototipi (PR #1) için yazıldı; seçim motoru Kotlin'e aynı eşik ve ağırlıklarla aktarıldı, Google Fotoğraflar web erişimi Android'e taşınmadı.
 
-## 0. Android: Google Fotoğraflar'a hangi yoldan erişilir?
+## 0. Android: bulut arşivine hangi yoldan erişilir? (0.4, 14 Aralık 2026)
 
-Kod yazmadan önce bugün gerçekten çalışan yollar birincil kaynaklardan okundu (14 Aralık 2026):
+Amaç buluttan çekmek. Her yol birincil kaynaklardan (Google ve Android geliştirici belgeleri) okundu; uç nokta veya davranış uydurulmadı. Kesin sınırlar: Google'ın güvenlik denetimini aşan yol yok (kullanıcı ajanı taklidi, WebView hilesi yok), parola veya çerez işlenmez, hesabı kısıtlatabilecek kullanım koşulu ihlali yok.
 
-| Yol | Bugünkü durum | Karar |
-|---|---|---|
-| Google Photos Library API | 31 Mart 2025'te `photoslibrary.readonly`, `photoslibrary.sharing` ve `photoslibrary` kapsamları kaldırıldı; çağrılar 403 döner. Uygulama yalnız kendi yüklediği öğeleri listeleyebilir. Kaynak: developers.google.com/photos/support/updates | Kullanılamaz: kullanıcının arşivini okuyamaz. |
-| Google Photos Picker API | Kullanıcının seçtiği öğeleri verir. Google'ın kütüphane erişimi için önerdiği yol budur. | Ana akış olamaz (şart: kullanıcıdan önceden seçim isteme, Picker ana akış olmasın). Yol haritasında isteğe bağlı ek kaynak. |
-| WebView içinde photos.google.com | Google, 30 Eylül 2021'den beri gömülü WebView içinde OAuth girişini `disallowed_useragent` hatasıyla engelliyor; Custom Tabs veya tarayıcı öneriliyor. Kaynak: developers.googleblog.com, "Upcoming security changes to Google's OAuth 2.0 authorization endpoint in embedded webviews" | Reddedildi: engeli aşmaya çalışmak olur, belgelenmemiş sayfa yapısına bağlıdır. |
-| Android MediaStore (telefondaki galeri) | `READ_MEDIA_IMAGES` ile tam erişim; Android 14+ `READ_MEDIA_VISUAL_USER_SELECTED` ile kısmi erişim. İzin her açılışta yeniden okunmalı. Kaynak: developer.android.com/about/versions/14/changes/partial-photo-video-access | **Seçildi.** Kullanıcı bir kez "Tümüne izin ver" der, hiçbir fotoğraf seçmez. |
-| Bulut medya sağlayıcısı (Android) | Yalnız bulutta duran Google Fotoğraflar öğeleri, belgelerden anladığım kadarıyla uygulamalara yalnız sistem fotoğraf seçicisi üzerinden ve kullanıcının seçtiği öğeler için gelir. Bu açıkça yazmıyor; belgelerden çıkarımdır. Kaynak: developer.android.com/guide/topics/providers/cloud-media-provider | Ana akış olamaz (yine seçim ister). |
+### 0.0 Temel gerçek
 
-**Sonuç ve ödünleşim (açıkça):** Bu sürüm yalnız **telefonda bulunan** fotoğrafları tarar. Google Fotoğraflar'da yedekli olup telefondan silinmiş (yalnız bulutta duran) kareler görünmez. Şartları koruyan, bugün çalışan başka bir yol bulamadım. Şartlardan "Google Fotoğraflar erişimi için internet kullanılabilir" maddesi bu sürümde kullanılmıyor; uygulamanın internet izni yok.
+31 Mart 2025'ten beri Google, üçüncü taraf uygulamaların bir kullanıcının Google Fotoğraflar arşivini **kendi başına** okumasına izin veren her kapsamı kaldırdı (`photoslibrary.readonly`, `photoslibrary.sharing`, `photoslibrary`). Kaynak: developers.google.com/photos/support/updates. Bugün yasal olarak kalan her yol, kullanıcının bir seçim yapmasını ister. Bu yüzden "seçim istememe" şartı bulut için tam karşılanamaz. KareSeç'in yaptığı: seçimi **bir kez, toplu ve özensiz** bir devre indirmek (bir albümü ya da bir dönemi baştan sona işaretlemek), asıl seçimi (hangi kareler gönderi olur) yine KareSeç'in yapması.
 
-- Galaxy telefonlarda Samsung Galeri ile Google Fotoğraflar aynı MediaStore'u okur; telefondaki her kare taranabilir. Galaxy'de MediaStore `IS_FAVORITE` alanının Galeri'deki kalplerle eşleşip eşleşmediği **doğrulanmadı**.
-- Kısmi erişimde arama yalnız kullanıcının seçtiği kareler arasında yapılır ve arayüz bunu söyler.
+### 0.1 Sıralı yol tablosu
+
+| Sıra | Yol | Buluttan ne alır | Bedel | Karar |
+|---|---|---|---|---|
+| 1 | **Android sistem fotoğraf seçicisi + Google Fotoğraflar bulut medya sağlayıcısı** | Kullanıcının işaretlediği her kare, yalnız bulutta duranlar dahil. Albümler sekmesinde bulut albümleri görünür. Tek seçimde üst sınır `MediaStore.getPickImagesMaxLimit()` (cihaza göre; değeri doğrulanmadı), seçim tekrarlanabilir. Kaynaklar: developer.android.com/training/data-storage/shared/photo-picker, developer.android.com/guide/topics/providers/cloud-media-provider | Kurulum yok, Google hesabı bağlama yok, OAuth yok, internet izni yok (indirmeyi sistem ve Google Fotoğraflar yapar). Bulut kareleri yalnız cihazın bulut uygulaması Google Fotoğraflar ise görünür (Android 12+, Şubat 2024 Google sistem güncellemesi); Samsung S25+'ta varsayılanın bu olduğu **doğrulanmadı**, seçici ayarlarından değiştirilebilir. | **Seçildi, 0.4'te uygulandı.** |
+| 1b | **Google Fotoğraflar'da seç > Paylaş > KareSeç** | Google Fotoğraflar uygulamasında seçilen her kare; Google Fotoğraflar'ın kendi arama kutusu (yer, konu, kişi, tarih) burada kullanılabilir. | Kurulum yok. Paylaşımda kaç karenin birden gönderilebildiği ve yalnız bulutta duran karelerin paylaşımda tam çözünürlükte gelip gelmediği **doğrulanmadı**. | **Seçildi, 1 ile birlikte.** |
+| 2 | **Google Photos Picker API** | Oturum başına en çok 2000 kare (`pickingConfig.maxItemCount` üst sınırı 2000). Seçim Google Fotoğraflar uygulamasında yapılır; anahtar kelime, tarih, yer ve albüm adıyla arama var. Kaynak: developers.google.com/photos/picker | Google Cloud projesi, Photos Picker API'yi açmak, OAuth izin ekranı, Android OAuth istemcisi (paket adı + sabit imza anahtarının SHA-1'i). Uygulamaya **internet izni** gerekir. Doğrulanmamış uygulama olarak yalnız sahibin kendi hesabıyla, "doğrulanmamış uygulama" uyarısıyla çalışır. Ekrem API'ye bağlı projelere karşı olduğunu söyledi. | **Yol haritası Aşama B**; sahibin kurulum ve internet izni kararını bekler. |
+| 3 | Mac'te Playwright yardımcısı (photos.google.com'u otomatik gezip yerel ağdan telefona aktarma) | Kuramsal olarak tüm arşiv. | Google'ın web arayüzünü otomatik gezmek; Google Hizmet Şartları otomatik erişimi kısıtlar, hesap işaretlenebilir. Ekrem'in Mac'i çoğu zaman kapalı. Arayüz belgesiz ve değişken. | **Seçilmedi.** Kod PR #1'de duruyor, canlı doğrulanmadı. |
+| — | Custom Tab / gerçek tarayıcıyla Google girişi | Giriş yapılır ama 2025'ten sonra arşivi okuyan kapsam yok; Picker API dışında bir şey kazandırmaz. | — | Reddedildi (tek başına işe yaramaz; 2 içinde kullanılır). |
+| — | WebView içinde photos.google.com, kullanıcı ajanı taklidi | Google 2021'den beri gömülü WebView'da girişi `disallowed_useragent` ile engelliyor. | Güvenlik denetimini aşmak olur. | **Reddedildi.** |
+| — | Erişilebilirlik hizmetiyle Google Fotoğraflar uygulamasını okumak | Ekranda görüneni. | Play politikası bu kullanımı yasaklıyor, kırılgan, denetimi dolanmak sayılır. | **Reddedildi.** |
+| — | Google Drive | Google Fotoğraflar 2019'dan beri Drive ile eşitlenmiyor. | — | Reddedildi. |
+| — | Google Takeout | Tüm arşiv, tek seferlik dışa aktarım. | Elle, çok büyük, saatler sürer; şart gereği ana akış olamaz. | İsteğe bağlı içe aktarıcı olarak Aşama C'de not edildi. |
+| — | Telefondaki galeri (MediaStore) | Yalnız telefonda bulunan kareler. | `READ_MEDIA_IMAGES`. | **Yedek kaynak olarak kalıyor** (0.3'teki ana yol). |
+
+### 0.2 Uygulama biçimi (0.4)
+
+- Seçici ya da paylaşımla gelen kareler seçim anında bir kez okunur ve uygulamanın özel klasöründe en uzun kenarı 2048 piksel, EXIF'siz JPEG kopya olarak tutulur ("bulut havuzu"). Böylece sonraki aramalar Android'in geçici URI iznine bağlı kalmaz. Çekim zamanı seçicinin `datetaken` sütunundan, yoksa EXIF'ten alınır; konum gibi diğer üst veriler saklanmaz.
+- Bulut kareleri negatif kimlik alır, galeri kareleriyle çakışmaz. Kimlik zamandan türetilir ve hiç yeniden kullanılmaz (analiz önbelleği kimliğe bağlı).
+- Motor bulut havuzunu ayrı bir kaynak olarak örnekler ("Galeri + bulut"), ya da yalnız onu kullanır ("Yalnız Google Fotoğraflar seçimi"). Havuz yeni eklendiyse varsayılan "yalnız bulut"tur.
+- "Havuzu boşalt" yalnız kopyaları siler; Google Fotoğraflar'daki asıl karelere dokunulmaz. Uygulama yine internet izni olmadan derlenir ve CI bunu denetler.
 
 ## 0.1 Android mimarisi
 - `android/engine`: saf Kotlin/JVM seçim motoru (Python motorunun karşılığı; aynı bütçe, eşik ve ağırlıklar). Bilgisayarda test edilir.

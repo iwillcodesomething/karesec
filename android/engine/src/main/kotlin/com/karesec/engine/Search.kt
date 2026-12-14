@@ -114,13 +114,17 @@ class Search(
             CAMERA.matches(r.bucket ?: "") || (r.relPath ?: "").startsWith("DCIM/Camera", ignoreCase = true)
 
         fun sources(all: List<MediaRef>, request: Request, rnd: Random): List<Source> {
-            val ok = all.filter { request.allows(it.day()) && (request.wantsScreens || !it.screenFolder) }
-                .sortedByDescending { it.sortTime }
+            val ok = all.filter {
+                request.allows(it.day()) && (request.wantsScreens || !it.screenFolder) && (!request.cloudOnly || it.cloud)
+            }.sortedByDescending { it.sortTime }
             if (ok.isEmpty()) return emptyList()
             val out = arrayListOf(Source("timeline", ok, true))
+            // Buluttan alınan kareler kullanıcının bilerek verdiği bir havuzdur: ayrı kaynak olarak hep örneklenir.
+            val cloud = ok.filter { it.cloud }
+            if (!request.cloudOnly && cloud.size >= 4) out.add(Source("cloud", cloud, cloud.size >= 64))
             val fav = ok.filter { it.favorite }
             if (fav.size >= 4) out.add(Source("favorites", fav, false))
-            val albums = ok.filter { !isCameraBucket(it) && it.bucket != null }.groupBy { it.bucket!! }
+            val albums = ok.filter { !isCameraBucket(it) && !it.cloud && it.bucket != null }.groupBy { it.bucket!! }
                 .filter { it.value.size >= 8 }.keys.sorted().shuffled(rnd).take(4)
             for (a in albums) out.add(Source("album:$a", ok.filter { it.bucket == a }, false))
             return out
@@ -176,7 +180,11 @@ class Search(
         s = s.copy(libraryCount = all.size, eligibleCount = sources.firstOrNull()?.refs?.size ?: 0)
         if (sources.isEmpty()) {
             return s.copy(status = "empty", finishedMs = now(),
-                phase = if (all.isEmpty()) "Telefonda erişilebilen fotoğraf bulunamadı." else "Seçilen tarih aralığında fotoğraf yok.")
+                phase = when {
+                    all.isEmpty() -> "Erişilebilen fotoğraf bulunamadı."
+                    request.cloudOnly && all.none { it.cloud } -> "Henüz Google Fotoğraflar'dan kare eklenmedi."
+                    else -> "Seçilen ölçütlere uyan fotoğraf yok."
+                })
                 .also(listener)
         }
         val slots = slots(sources, request, rnd)

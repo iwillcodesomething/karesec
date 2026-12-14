@@ -19,7 +19,7 @@ import kotlin.math.roundToInt
  * Kaynak fotoğraflar değiştirilmez. EXIF/konum bilgisi kopyalara yazılmaz.
  * Instagram'a otomatik paylaşım yapılmaz; Android paylaşım menüsü açılır, seçimi kullanıcı yapar.
  */
-class Exporter(private val context: Context, private val lib: MediaLibrary) {
+class Exporter(private val context: Context, private val lib: Photos) {
     companion object {
         val RATIOS = mapOf("4:5" to 0.8, "1:1" to 1.0)
         const val WIDTH = 1080
