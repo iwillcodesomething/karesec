@@ -1,7 +1,7 @@
 """Google Fotoğraflar web arayüzü için salt okunur Playwright adaptörü.
 
 DURUM: Canlı hesapta DOĞRULANMADI. Seçiciler, kullanıcının kendi oturumunda
-`karesec probe` raporuyla doğrulanmalıdır.
+arayüzdeki “Bağlantı tanısı” raporuyla doğrulanmalıdır.
 
 Kurallar:
 - Özel RPC/uç nokta, çerez dışa aktarma, normal tarayıcı profilini kopyalama yok.
