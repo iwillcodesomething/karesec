@@ -57,6 +57,8 @@ data class Prefs(
     val likedEmbs: List<FloatArray> = emptyList(),
     /** Kullanıcının "Bu benim" dediği yüzlerin özellikleri (en çok 5). Başkalarınınki saklanmaz. */
     val meRefs: List<FloatArray> = emptyList(),
+    /** Beğenilen ve değiştirilen karelerin ölçülen biçim özellikleri (Taste). */
+    val feedback: Feedback = Feedback(),
 ) {
     val meKey: String? get() = if (meRefs.isEmpty()) null else meRefs.joinToString("|") { it.take(4).joinToString(",") { v -> "%.4f".format(v) } }.hashCode().toString(16)
 }
@@ -142,11 +144,29 @@ class Search(
                 if ((p.screenHint || p.docHint) && !request.wantsScreens) continue
                 events.getOrPut(keys.getValue(x.id)) { ArrayList() }.add(x)
             }
-            val lanes = events.values.sortedWith(
-                compareByDescending<MutableList<Item>> { m -> m.any { it.pinned || it.liked } }
-                    .thenByDescending { m -> m.map { scenes.getValue(it.id) }.toSet().size.coerceAtMost(8) }
-                    .thenByDescending { it.size },
-            ).map { members ->
+            // Uyarlamalı odak: ayrıntısı alınmış karelerden olayın durumu. Yeterince güçlü ve farklı
+            // sahnesi olan olay (DONE_SCENES) "tamam", birkaç ayrıntıya rağmen güçlü karesi çıkmayan olay
+            // "umutsuz" sayılır; ikisi de odaktan çıkar ve bütçe sıradaki olaya geçer.
+            val strongScenes = HashMap<String, MutableSet<Long>>()
+            val detailedIn = HashMap<String, Int>()
+            val detailedNow = items.filter { it.detail != null }
+            if (detailedNow.size >= ADAPT_MIN) {
+                for (x in Composer.scorePool(detailedNow, request)) {
+                    val e = keys.getValue(x.id)
+                    detailedIn[e] = (detailedIn[e] ?: 0) + 1
+                    if (!x.weak) strongScenes.getOrPut(e) { HashSet() }.add(scenes.getValue(x.id))
+                }
+            }
+            fun settled(e: String): Boolean {
+                val st = strongScenes[e]?.size ?: 0
+                return st >= DONE_SCENES || ((detailedIn[e] ?: 0) >= HOPELESS_AFTER && st < 2)
+            }
+            val lanes = events.entries.sortedWith(
+                compareByDescending<Map.Entry<String, MutableList<Item>>> { m -> m.value.any { it.pinned || it.liked } }
+                    .thenByDescending { m -> m.value.map { scenes.getValue(it.id) }.toSet().size.coerceAtMost(8) }
+                    .thenByDescending { it.value.size },
+            ).map { it.key to it.value }.sortedBy { if (request.style == Style.DUMP || request.style == Style.SINGLE) false else settled(it.first) }
+                .map { it.second }.map { members ->
                 // Önce her sahneden bir kare (önizleme kalitesine göre), sonra aynı sahnenin diğer kadrajları.
                 val seen = HashSet<Long>()
                 val first = ArrayList<Item>(); val later = ArrayList<Item>()
@@ -173,6 +193,14 @@ class Search(
         const val FOCUS_PER_EVENT = 10
         /** İlk sonucu erken göstermek için yalnız ilk bu kadar dilimden sonra ara ayrıntı yapılır. */
         const val EARLY_SLOTS = 2
+        /** Uyarlamalı odak: bu kadar ayrıntı olmadan olay durumu hesaplanmaz. */
+        const val ADAPT_MIN = 8
+        /** Olayda bu kadar farklı sahneden güçlü kare varsa olay "tamam" sayılır (4'lü set + yedek). */
+        const val DONE_SCENES = 6
+        /** Bu kadar ayrıntıdan sonra 2 farklı sahneden güçlü kare yoksa olay umutsuz sayılır. */
+        const val HOPELESS_AFTER = 5
+        /** Son ayrıntı turunda sıra her bu kadar ayrıntıda yeniden hesaplanır. */
+        const val ADAPT_STEP = 6
 
         private val CAMERA = Regex("^(camera|kamera)$", RegexOption.IGNORE_CASE)
 
@@ -340,10 +368,18 @@ class Search(
         s = s.copy(phase = PHASE_DETAIL)
         listener(s)
         var n = 0
-        for (x in detailOrder(items, s.request)) {
+        var step = 0
+        var order = detailOrder(items, s.request)
+        var i = 0
+        while (i < order.size) {
+            val x = order[i++]
             if (cancelled()) return s
             if (!needsDetail(x)) continue
             if (s.details >= s.budgetDetails || n >= batch) break
+            if (step >= ADAPT_STEP) {
+                // Ara sonuçlarla sırayı yenile: tamamlanan olaylar odaktan çıkar.
+                step = 0; order = detailOrder(items, s.request); i = 0; continue
+            }
             try {
                 val img = lib.detail(x.ref)
                 val faces = if (vision.hasFaces) vision.faces(img) else emptyList()
@@ -359,7 +395,7 @@ class Search(
                 if (vision.hasEmbed) vision.embed(img)?.let { x.emb = it }
                 cache.put(x.id, Analysis(version, x.preview, x.detail, x.emb))
                 s = s.copy(details = s.details + 1)
-                n++
+                n++; step++
             } catch (e: Exception) {
                 s = s.copy(failed = s.failed + 1)
             }
@@ -374,7 +410,7 @@ class Search(
         val kept = s.posts.filter { it.liked || it.shared }
         val exclude = s.replaced + kept.flatMap { it.ids }
         val fresh = Composer.buildPosts(s.items.values, s.request, Request.MAX_POSTS, prefs.likedEmbs,
-            excludeIds = exclude, meActive = meActive)
+            excludeIds = exclude, meActive = meActive, feedback = prefs.feedback)
         val posts = kept + fresh
         s = s.copy(posts = posts)
         if (posts.isNotEmpty() && s.firstResultMs == null) s = s.copy(firstResultMs = now())

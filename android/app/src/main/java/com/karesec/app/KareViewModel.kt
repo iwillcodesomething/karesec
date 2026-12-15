@@ -12,6 +12,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.karesec.engine.Editor
+import com.karesec.engine.Feedback
 import com.karesec.engine.Item
 import com.karesec.engine.Metrics
 import com.karesec.engine.NoVision
@@ -21,6 +22,7 @@ import com.karesec.engine.Request
 import com.karesec.engine.Search
 import com.karesec.engine.Session
 import com.karesec.engine.Style
+import com.karesec.engine.Taste
 import com.karesec.engine.Vision
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -361,11 +363,22 @@ class KareViewModel(app: Application) : AndroidViewModel(app) {
         edit { Editor.togglePin(it, id) }
     }
 
+    /** Biçim tercihi için örnek ekler (yalnız ölçülen sayılar; görüntü saklanmaz). */
+    private fun learn(liked: List<Item> = emptyList(), dropped: List<Item> = emptyList()) {
+        val fb = prefs.feedback
+        val l = liked.mapNotNull { it.detail?.let(Taste::features) }
+        val d = dropped.mapNotNull { it.detail?.let(Taste::features) }
+        if (l.isEmpty() && d.isEmpty()) return
+        prefs = prefs.copy(feedback = Feedback((fb.liked + l).takeLast(Taste.KEEP), (fb.dropped + d).takeLast(Taste.KEEP)))
+    }
+
     fun replace(post: Int, pos: Int) {
         metrics = metrics.action()
+        val old = session?.posts?.getOrNull(post)?.ids?.getOrNull(pos)?.let { session?.items?.get(it) }
         edit { s ->
             val meActive = prefs.meRefs.isNotEmpty() && vision.hasFaceId
             Editor.replace(s, post, pos, prefs, meActive).also { r ->
+                if (r != null && old != null) learn(dropped = listOf(old))
                 if (r == null) message = "Bu olaydan uygun başka kare kalmadı. \"Aramaya devam et\" ile daha çok aday incelenir."
                 else metrics = metrics.copy(replaced = metrics.replaced + 1)
             }
@@ -378,6 +391,7 @@ class KareViewModel(app: Application) : AndroidViewModel(app) {
         if (p.liked) return
         val embs = p.ids.mapNotNull { s.items[it]?.emb }
         prefs = prefs.copy(liked = prefs.liked + p.ids, likedEmbs = (prefs.likedEmbs + embs).takeLast(24))
+        learn(liked = p.ids.mapNotNull { s.items[it] })
         var m = metrics.copy(liked = metrics.liked + 1)
         if (metrics.liked == 0) m = m.copy(actionsBeforeFirstLike = m.actionsBeforeFirstLike + m.pendingActions, pendingActions = 0)
         metrics = m
@@ -390,6 +404,7 @@ class KareViewModel(app: Application) : AndroidViewModel(app) {
         withContext(Dispatchers.Main) {
             launch(i)
             metrics = metrics.copy(shared = metrics.shared + 1).action()
+            if (!p.liked && !p.shared) learn(liked = items.values.toList())
             edit { Editor.markShared(it, post) }
         }
     }

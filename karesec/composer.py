@@ -12,6 +12,8 @@ import math
 
 import numpy as np
 
+from .taste import features as taste_features
+from .taste import model as taste_model
 from .grouping import _layout_dist, describe_event, duplicate_groups, events, scene_groups, similarity
 
 MIN_CAROUSEL = 4
@@ -81,7 +83,7 @@ def defects(x, mates, pool_noise: float, pool_sharp_min: float = 0.0) -> list[st
     return out
 
 
-def score_pool(items, request, liked_embs=()):
+def score_pool(items, request, liked_embs=(), feedback=None):
     """Ayrıntılı analizi olan adaylara göreli ölçüm, kusur ve tercih puanı ekler."""
     pool = [x for x in items if x.get("d") and x.get("p")]
     if not pool:
@@ -102,6 +104,7 @@ def score_pool(items, request, liked_embs=()):
     if liked_embs:
         taste = np.sum(np.stack(liked_embs), axis=0)
         taste /= np.linalg.norm(taste) or 1
+    habit = taste_model(d, feedback)
     screens_ok = request.wants_screens()
     for i, x in enumerate(pool):
         flaws = defects(x, by_dup[dups[x["id"]]], pool_noise, pool_sharp_min)
@@ -115,6 +118,8 @@ def score_pool(items, request, liked_embs=()):
             pref -= 0.5
         if taste is not None and x.get("emb") is not None:
             pref += 0.15 * float(np.dot(taste, x["emb"]))
+        if habit is not None:
+            pref += habit.score(taste_features(x["d"]))
         if request.style == "me" and x["d"]["faces"]:
             pref += 0.15
         if hint and not screens_ok:
@@ -203,9 +208,10 @@ def _reasons(cover, members, event_label, dup_removed, pool_size, style):
     return out
 
 
-def build_posts(items, request, max_posts=3, liked_embs=(), exclude_ids=frozenset()):
+def build_posts(items, request, max_posts=3, liked_embs=(), exclude_ids=frozenset(), feedback=None):
     """En fazla `max_posts` ayrık öneri. Yeterli aday yoksa daha az öneri döner."""
-    pool = [x for x in score_pool(items, request, liked_embs) if x["id"] not in exclude_ids]
+    pool = [x for x in score_pool(items, request, liked_embs, feedback) if x["id"] not in exclude_ids]
+    habit = taste_model([x["d"] for x in items if x.get("d") and x.get("p")], feedback)
     if not pool:
         return []
     style = request.style
@@ -234,10 +240,11 @@ def build_posts(items, request, max_posts=3, liked_embs=(), exclude_ids=frozense
         strong = sorted((x["score"] for x in xs if not x["weak"]), reverse=True)
         return (any(x.get("pinned") for x in xs), min(len(strong), MIN_CAROUSEL), sum(strong[:MIN_CAROUSEL]))
 
-    posts, used_scenes = [], set()
+    posts, used_scenes, pinned_posts = [], set(), set()
+    one_each = style not in {"dump", "single"}
     for key, members in sorted(buckets.items(), key=lambda kv: bucket_rank(kv[1]), reverse=True):
         avail = sorted(members, key=lambda x: (bool(x.get("pinned")), x["score"]), reverse=True)
-        while avail and len(posts) < max_posts:
+        while avail and (one_each or len(posts) < max_posts):
             if style == "dump":
                 avail = [x for x in avail if x["scene"] not in used_scenes or x.get("pinned")]
                 if not avail:
@@ -304,6 +311,10 @@ def build_posts(items, request, max_posts=3, liked_embs=(), exclude_ids=frozense
                 if tone_out:
                     rs.append(f"{tone_out} kare, olayın diğer karelerinden ışık ve renk olarak çok farklı ölçüldüğü "
                               "için alınmadı; aynı olaydan olmayabilir.")
+            if habit is not None:
+                name, up = habit.top()
+                rs.append("Beğendiğin ve değiştirdiğin karelerden öğrenilen tercih sıralamaya katıldı (en belirgin: "
+                          f"{name} {'yüksek' if up else 'düşük'}).")
             if len(ids) == 1 and style != "single":
                 rs.append("Tek kare öneriliyor: bu olayda 4 kareyi tamamlayacak kadar güçlü ve birbirinden farklı aday yoktu.")
             posts.append({
@@ -316,19 +327,30 @@ def build_posts(items, request, max_posts=3, liked_embs=(), exclude_ids=frozense
                 "crop": "4:5",
                 "focus": {},
             })
+            if any(o.get("pinned") for o in ordered):
+                pinned_posts.add(posts[-1]["id"])
             ordered_scenes = {o["scene"] for o in ordered}
             used_scenes |= ordered_scenes
             avail = [x for x in avail if x not in ordered and x["scene"] not in ordered_scenes]
-            if style not in {"dump", "single"}:
+            if one_each:
                 break  # Aynı olaydan ikinci öneri üretme; farklı olaylara geç.
-        if len(posts) >= max_posts:
+        if not one_each and len(posts) >= max_posts:
             break
-    return posts
+        # Yeterince set bulunduysa kalan olaylara bakmaya gerek yok.
+        if one_each and sum(1 for p in posts if len(p["ids"]) >= MIN_CAROUSEL or p["id"] in pinned_posts) >= max_posts:
+            break
+    if not one_each:
+        return posts
+    # Sabitlenen kare içeren öneriler, sonra 4+ karelik setler, en son tek kareler (olay sırası korunur).
+    ranked = ([p for p in posts if p["id"] in pinned_posts]
+              + [p for p in posts if p["id"] not in pinned_posts and len(p["ids"]) >= MIN_CAROUSEL]
+              + [p for p in posts if p["id"] not in pinned_posts and len(p["ids"]) < MIN_CAROUSEL])
+    return ranked[:max_posts]
 
 
-def replacement(items, request, post, position, banned=frozenset(), liked_embs=()):
+def replacement(items, request, post, position, banned=frozenset(), liked_embs=(), feedback=None):
     """Bir karenin yerine aynı olaydan, setteki diğer karelere benzemeyen en iyi adayı seçer."""
-    pool = score_pool(items, request, liked_embs)
+    pool = score_pool(items, request, liked_embs, feedback)
     by_id = {x["id"]: x for x in pool}
     target = post["ids"][position]
     # Olay anahtarı yeni turlarda kayabilir: setin karelerinin bugünkü olayları kullanılır.

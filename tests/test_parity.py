@@ -46,6 +46,7 @@ def test_decisions_match_kotlin(path):
     exp = case["expect"]
     req = Request(style=case["style"], details=case["details"])
     raw = case["items"]
+    fb = case.get("feedback") or None
 
     items = _fresh(raw)
     assert duplicate_groups(items) == exp["dup"]
@@ -55,11 +56,11 @@ def test_decisions_match_kotlin(path):
     order, _, _ = detail_order(_fresh(raw), req)
     assert [x["id"] for x in order] == exp["detail_order"]
 
-    pool = score_pool(_fresh(raw), req)
+    pool = score_pool(_fresh(raw), req, feedback=fb)
     assert {x["id"]: x["weak"] for x in pool} == exp["weak"]
     assert {x["id"]: x["flaws"] for x in pool} == exp["flaws"]
 
-    posts = build_posts(_fresh(raw), req)
+    posts = build_posts(_fresh(raw), req, feedback=fb)
     got = [{"id": p["id"], "ids": p["ids"], "kind": p["kind"], "event": p["event"],
             "event_label": p["event_label"], "reasons": p["reasons"]} for p in posts]
     assert got == exp["posts"]
@@ -67,7 +68,7 @@ def test_decisions_match_kotlin(path):
     reps = []
     for i, p in enumerate(posts):
         for pos in sorted({0, len(p["ids"]) - 1}):
-            reps.append({"post": i, "position": pos, "id": replacement(_fresh(raw), req, p, pos)})
+            reps.append({"post": i, "position": pos, "id": replacement(_fresh(raw), req, p, pos, feedback=fb)})
     assert reps == exp["replacement"]
 
 

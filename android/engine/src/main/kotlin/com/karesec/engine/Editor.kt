@@ -27,7 +27,7 @@ object Editor {
         val post = s.posts.getOrNull(index) ?: return null
         val old = post.ids.getOrNull(pos) ?: return null
         val taken = s.posts.flatMap { it.ids }.toSet()
-        val next = Composer.replacement(s.items.values, s.request, post, pos, s.replaced + taken, prefs.likedEmbs, meActive)
+        val next = Composer.replacement(s.items.values, s.request, post, pos, s.replaced + taken, prefs.likedEmbs, meActive, prefs.feedback)
             ?: return null
         s.items[old]?.pinned = false
         val updated = updatePost(s, index) { p -> p.copy(ids = p.ids.map { if (it == old) next else it }, kind = if (p.ids.size > 1) "carousel" else "single") }

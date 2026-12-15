@@ -174,9 +174,41 @@ Gezi tarzındaki hataların çoğu üçüncü önerinin tek kare olması: iki ge
 
 Her commit'te iki ruloyla çalışan alt sınır testi artık şu sınırları denetler: tekrar kesinliği ≥ 0,97, duyarlılığı ≥ 0,90, olay kesinliği ≥ 0,75, temiz gönderi ≥ 0,60, kapak temiz ≥ 0,95, karusel oranı ≥ 0,70, zayıf kare sızması ≤ 0,03, tekrar sızması 0.
 
+**7. Uyarlamalı ayrıntı bütçesi ve setlere öncelik (v7, 16 rulo).** Üçüncü önerinin tek kareye düşmesinin nedeni, ayrıntı bütçesinin baştan sabit bir sırayla dağıtılmasıydı: iki zengin olay bütçeyi doldururken üçüncü olaya 3–4 ayrıntı kalıyordu. Artık son ayrıntı turunda sıra her 6 ayrıntıda yeniden hesaplanır: en az 6 farklı sahneden güçlü karesi olan olay "tamam", 5 ayrıntıya rağmen 2 sahneden güçlü karesi çıkmayan olay "umutsuz" sayılır ve odaktan çıkar; bütçe sıradaki olaya geçer. Ayrıca her olaydan bir aday çıkarılır, önce sabitlenen kare içerenler, sonra 4+ karelik setler, en son tek kareler önerilir. Ölçüm 8 rulo yerine 16 ruloyla yapıldı, çünkü 8 ruloda bir gönderinin farkı 0,04 ediyor ve sonuç gürültülü çıkıyordu.
+
+| Ölçüm | v6 (16 rulo) | v7 (16 rulo) |
+|---|---:|---:|
+| Temiz gönderi oranı | 0,781 | 0,792 |
+| Otomatik / Gezi temiz | 0,646 / 0,479 | 0,646 / 0,521 |
+| Karusel oranı | 0,882 | 0,896 |
+| Olay tutarlılığı | 0,907 | 0,913 |
+| Zayıf kare sızması | 0 | 0 |
+| Zor durum: temiz gönderi | 0,714 | 0,755 |
+| Zor durum: olay tutarlılığı | 0,852 | 0,892 |
+| Arama süresi (JVM, başka testlerle aynı anda) | 4,1 sn | 5,1 sn |
+
+Kalan hatalar: (a) olayın saatleri içinde çekilmiş ilgisiz tek karenin sete girmesi (ton bu kareyi her zaman ayıramıyor; sınamalarda gerçek olay kareleri de aynı uzaklıkta çıktı), (b) gezi tarzında aynı günün sabah ve akşam olaylarının birleşmesi, (c) dört güçlü karesi olmayan üçüncü olay. Denenip geri alınanlar: zincire tek karelik anların katılmaması (gerçek gezi günlerini de kesti) ve "en az 4 karelik gün" ile gezi zinciri tohumu (zincirlere daha çok ilgisiz kare kattı).
+
+**8. Geri bildirimden öğrenme (modelsiz).** "Bunu sevdim" ve paylaşılan gönderilerin kareleri ile "Bu fotoğrafı değiştir" denen kareler ölçülen 8 özellikle saklanır (parlaklık, kontrast, renk doygunluğu, ton aralığı, yüz oranı, dikey kadraj, iki renk tonu; görüntü saklanmaz). Her aramada özellikler o turun havuzuna göre ölçeklenir; beğenilenlerle değiştirilenler arasındaki fark yönünde en çok ±0,35 puan eklenir (bir kusurun cezasından küçük). En az 4 örnek olmadan uygulanmaz; uygulandığında gerekçede en belirgin yön yazılır. Ölçüm benzetimli kullanıcıyla yapıldı (gerçek kullanıcı değil): kullanıcı bir rulodaki iki turda tercihine uyan gönderiyi beğenir, uymayanda tercihine en az uyan kareyi değiştirir; öğrenilen tercih başka bir ruloda denenir (6 rulo çifti).
+
+| Benzetimli kullanıcı | Tercih payı önce | Tercih payı sonra | Temiz gönderi önce | sonra |
+|---|---:|---:|---:|---:|
+| Dikey kareleri seven (dikey kare payı) | 0,265 | 0,293 | 0,611 | 0,611 |
+| Gece olaylarını seven (gece olayı payı) | 0,056 | 0,056 | 0,611 | 0,611 |
+
+Dikey kadraj tercihi kaliteyi düşürmeden küçük bir kayma yaratıyor. Gece tercihi öğrenilemiyor, çünkü sahte rulolarda gece olayları görsel olarak karanlık çizilmiyor; ölçülebilir bir iz yoksa öğrenilecek bir şey de yok. Etki bilerek küçük tutuldu; gerçek kullanıcı verisiyle ayarlanması gerekiyor (bekliyor). Önizleme düzeyinde aynı tercihle ayrıntı sırasını değiştirmek de denendi; dikey payı 0,230'a düşürüp temiz oranı 0,556'ya indirdiği için geri alındı.
+
+Yeniden üretmek için: `KARESEC_EVAL=1 gradle :engine:test --tests '*FeedbackEvalTest*'` (rapor `KARESEC_EVAL_DIR` klasörüne `feedback-*.md` olarak yazılır).
+
+**Tam boy süre.** Telefondaki ayrıntı boyutunda (1024 px) masaüstü JVM'de, tek iş parçacığında, modelsiz: 3 rulo ortalaması arama 10,9 sn (384 px'te 4,6 sn), ayrıntı başına ~193 ms, önizleme başına ~8 ms. Bu süreye sahte görüntülerin çizimi de dahil. Telefon ölçümü değildir; S25+ üzerinde ölçüm bekliyor. Yeniden üretmek için: `KARESEC_EVAL=1 gradle :engine:test --tests '*TimingTest*'`. Modeller (MobileNetV2, YuNet, SFace) JVM ölçümüne katılmadı, çünkü model dosyaları yalnız APK derlemesinde indiriliyor.
+
+**Estetik model.** İzinli lisanslı (hem kod hem ağırlık) küçük bir estetik tahmin modeli bu turda da bulunamadı: yaygın olanlar ya lisansı belirsiz AVA verisine dayanıyor ya da büyük bir CLIP modeli istiyor; model deposuna bu ortamdan erişim de kapalı. Bu yüzden estetik puan yok; seçim ölçülen teknik özellikler ve kullanıcının kendi tercihiyle yapılıyor.
+
+**Gerçek fotoğraflar.** Açık lisanslı gerçek fotoğraflarla ölçüm bu turda yapılmadı. Plan: CI'da CC0 fotoğrafları sağlama toplamıyla indirip yalnız test sırasında kullanmak (repoya girmez), lisansları THIRD_PARTY_NOTICES'a yazmak ve kusurları gerçek dokuya uygulayıp kusur yakalamayı ölçmek.
+
 ### Python ↔ Android eşliği
 
-İki motorun aynı girdiyle aynı kararı verdiği ortak dosyalarla denetlenir (`tests/fixtures/parity`). Kotlin testi (`ParityTest`) sahte rulolarda otomatik, gezi, dump ve tek kare aramalarından 150'şer ölçülmüş aday (40'ı ayrıntılı; biri sabitlenmiş, biri beğenilmiş, biri beğenilmemiş) ve kendi kararlarını yazar. Python testi (`tests/test_parity.py`) aynı adaylarla şunların **birebir** aynı olmasını bekler: tekrar ve sahne grupları, olaylar, ayrıntı sırası, zayıf işareti ve kusurlar, gönderiler (kareler, sıra, olay, gerekçe metni) ve yerine önerilen kare. Netlik, yönlü netlik, gürültü ve önizleme ölçüleri iki dilde aynı tamsayı formülüyle çizilen 7 görüntüde (temiz, bulanık, hareketli, karanlık, patlamış, gürültülü, belge) %0,1 toleransla karşılaştırılır; repoya görüntü dosyası girmez. Kotlin motoru değişince Kotlin testi kırılır; dosyalar `KARESEC_PARITY_WRITE=1` ile yeniden yazılır ve Python aynı değişikliği almadan geçmez.
+İki motorun aynı girdiyle aynı kararı verdiği ortak dosyalarla denetlenir (`tests/fixtures/parity`). Kotlin testi (`ParityTest`) sahte rulolarda otomatik, gezi, dump, tek kare ve öğrenilmiş tercihli otomatik aramalardan 150'şer ölçülmüş aday (40'ı ayrıntılı; biri sabitlenmiş, biri beğenilmiş, biri beğenilmemiş) ve kendi kararlarını yazar. Python testi (`tests/test_parity.py`) aynı adaylarla şunların **birebir** aynı olmasını bekler: tekrar ve sahne grupları, olaylar, ayrıntı sırası, zayıf işareti ve kusurlar, gönderiler (kareler, sıra, olay, gerekçe metni) ve yerine önerilen kare. Netlik, yönlü netlik, gürültü ve önizleme ölçüleri iki dilde aynı tamsayı formülüyle çizilen 7 görüntüde (temiz, bulanık, hareketli, karanlık, patlamış, gürültülü, belge) %0,1 toleransla karşılaştırılır; repoya görüntü dosyası girmez. Kotlin motoru değişince Kotlin testi kırılır; dosyalar `KARESEC_PARITY_WRITE=1` ile yeniden yazılır ve Python aynı değişikliği almadan geçmez.
 
 Sınırı: pHash ve renk düzeni iki motorda farklı küçültme kodu kullandığı için aynı görüntüden birkaç bit farklı çıkabilir; eşlik karar katmanında ve yeni ölçülerde denetlenir, bu iki özetin bit düzeyinde aynılığı denetlenmez. Python'da yalnız gün bilinen (saati olmayan) karelerde her gün ayrı olaydır ve seri çekim penceresi uygulanmaz.
 

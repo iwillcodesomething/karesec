@@ -72,10 +72,12 @@ object Composer {
         return out
     }
 
-    fun scorePool(items: Collection<Item>, request: Request, likedEmbs: List<FloatArray> = emptyList(), meActive: Boolean = false): List<Scored> {
+    fun scorePool(items: Collection<Item>, request: Request, likedEmbs: List<FloatArray> = emptyList(), meActive: Boolean = false,
+                  feedback: Feedback = Feedback()): List<Scored> {
         val pool = items.filter { it.detail != null && it.preview != null }
         if (pool.isEmpty()) return emptyList()
         val d = pool.map { it.detail!! }
+        val habit = Taste.model(d, feedback)
         val sharp = pct(d.map { kotlin.math.sqrt(it.sharpSmooth * it.sharpMin) })
         val exposure = pct(d.map { 1 - min(1.0, it.highlights * 4 + it.shadows * 3) - abs(it.brightness - 0.5) * 0.6 })
         val rng = pct(d.map { it.range })
@@ -100,6 +102,7 @@ object Composer {
             if (x.disliked) pref -= 0.5
             val e = x.emb
             if (taste != null && e != null && e.size == taste.size) pref += 0.15 * ImageOps.dot(taste, e)
+            if (habit != null) pref += habit.score(Taste.features(x.detail!!))
             if (request.style == Style.ME) {
                 val me = x.detail!!.meScore
                 if (meActive && me != null) {
@@ -175,9 +178,11 @@ object Composer {
         likedEmbs: List<FloatArray> = emptyList(),
         excludeIds: Set<Long> = emptySet(),
         meActive: Boolean = false,
+        feedback: Feedback = Feedback(),
     ): List<Post> {
-        val pool = scorePool(items, request, likedEmbs, meActive).filter { it.id !in excludeIds }
+        val pool = scorePool(items, request, likedEmbs, meActive, feedback).filter { it.id !in excludeIds }
         if (pool.isEmpty()) return emptyList()
+        val habit = Taste.model(items.filter { it.detail != null && it.preview != null }.map { it.detail!! }, feedback)
         val style = request.style
         val its = pool.map { it.item }
         val dups = Grouping.duplicateGroups(its)
@@ -204,15 +209,17 @@ object Composer {
         }
 
         val posts = ArrayList<Post>()
+        val pinnedPosts = HashSet<String>()
         val usedScenes = HashSet<Long>()
         val sortedBuckets = buckets.entries.sortedWith(
             compareByDescending<Map.Entry<String, MutableList<Scored>>> { bucketRank(it.value).first }
                 .thenByDescending { bucketRank(it.value).second }
                 .thenByDescending { bucketRank(it.value).third },
         )
+        val oneEach = style != Style.DUMP && style != Style.SINGLE
         for ((key, members) in sortedBuckets) {
             var avail = members.sortedWith(compareByDescending<Scored> { it.item.pinned }.thenByDescending { it.score })
-            while (avail.isNotEmpty() && posts.size < maxPosts) {
+            while (avail.isNotEmpty() && (oneEach || posts.size < maxPosts)) {
                 if (style == Style.DUMP) {
                     avail = avail.filter { it.scene !in usedScenes || it.item.pinned }
                     if (avail.isEmpty()) break
@@ -273,18 +280,33 @@ object Composer {
                         flawCount.entries.joinToString(", ") { "${it.value} ${it.key}" } + ").")
                     if (toneOut > 0) rs.add("$toneOut kare, olayın diğer karelerinden ışık ve renk olarak çok farklı ölçüldüğü için alınmadı; aynı olaydan olmayabilir.")
                 }
+                if (habit != null) {
+                    val (name, up) = habit.top()
+                    rs.add("Beğendiğin ve değiştirdiğin karelerden öğrenilen tercih sıralamaya katıldı (en belirgin: " +
+                        "$name ${if (up) "yüksek" else "düşük"}).")
+                }
                 if (ids.size == 1 && style != Style.SINGLE) {
                     rs.add("Tek kare öneriliyor: bu olayda 4 kareyi tamamlayacak kadar güçlü ve birbirinden farklı aday yoktu.")
                 }
-                posts.add(Post(postId(ids), ids, if (ids.size > 1) "carousel" else "single", key, label, rs))
+                val post = Post(postId(ids), ids, if (ids.size > 1) "carousel" else "single", key, label, rs)
+                posts.add(post)
+                if (ordered.any { it.item.pinned }) pinnedPosts.add(post.id)
                 val orderedScenes = ordered.map { it.scene }.toSet()
                 usedScenes.addAll(orderedScenes)
                 avail = avail.filter { it !in ordered && it.scene !in orderedScenes }
-                if (style != Style.DUMP && style != Style.SINGLE) break // aynı olaydan ikinci öneri yok
+                if (oneEach) break // aynı olaydan ikinci öneri yok
             }
-            if (posts.size >= maxPosts) break
+            if (!oneEach && posts.size >= maxPosts) break
+            // Yeterince set bulunduysa kalan olaylara bakmaya gerek yok.
+            if (oneEach && posts.count { it.ids.size >= MIN_CAROUSEL || it.id in pinnedPosts } >= maxPosts) break
         }
-        return posts
+        if (!oneEach) return posts
+        // Her olaydan bir aday çıkarıldı: sabitlenen kare içeren öneriler, sonra 4+ karelik setler,
+        // en son tek kareler (olay sırası korunur). Tek kare yalnız yeterince set yoksa önerilir.
+        val ranked = posts.filter { it.id in pinnedPosts } +
+            posts.filter { it.id !in pinnedPosts && it.ids.size >= MIN_CAROUSEL } +
+            posts.filter { it.id !in pinnedPosts && it.ids.size < MIN_CAROUSEL }
+        return ranked.take(maxPosts)
     }
 
     /** Ton aykırılığı: olayın ortanca uzaklığının bu katı (alt sınır TONE_FLOOR). */
@@ -313,8 +335,9 @@ object Composer {
     fun replacement(
         items: Collection<Item>, request: Request, post: Post, position: Int,
         banned: Set<Long> = emptySet(), likedEmbs: List<FloatArray> = emptyList(), meActive: Boolean = false,
+        feedback: Feedback = Feedback(),
     ): Long? {
-        val pool = scorePool(items, request, likedEmbs, meActive)
+        val pool = scorePool(items, request, likedEmbs, meActive, feedback)
         val byId = pool.associateBy { it.id }
         val target = post.ids[position]
         // Olay anahtarı yeni turlarda kayabilir: setin karelerinin bugünkü olayları kullanılır.

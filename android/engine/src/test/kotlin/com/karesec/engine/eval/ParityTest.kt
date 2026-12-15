@@ -4,6 +4,7 @@ import com.karesec.engine.Analyzer
 import com.karesec.engine.Composer
 import com.karesec.engine.CropFit
 import com.karesec.engine.Detail
+import com.karesec.engine.Feedback
 import com.karesec.engine.Grouping
 import com.karesec.engine.Item
 import com.karesec.engine.MediaRef
@@ -12,6 +13,7 @@ import com.karesec.engine.Request
 import com.karesec.engine.Rgb
 import com.karesec.engine.Search
 import com.karesec.engine.Style
+import com.karesec.engine.Taste
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -49,11 +51,11 @@ class ParityTest {
     private val dir = File("../../tests/fixtures/parity")
     private val json = Json { prettyPrint = false }
 
-    private data class Case(val name: String, val seed: Int, val style: Style)
+    private data class Case(val name: String, val seed: Int, val style: Style, val taste: Boolean = false)
 
     private val cases = listOf(
         Case("auto", 1, Style.AUTO), Case("trip", 2, Style.TRIP),
-        Case("dump", 3, Style.DUMP), Case("single", 4, Style.SINGLE),
+        Case("dump", 3, Style.DUMP), Case("single", 4, Style.SINGLE), Case("taste", 5, Style.AUTO, taste = true),
     )
 
     private fun styleName(s: Style) = s.name.lowercase()
@@ -82,6 +84,7 @@ class ParityTest {
                 put("noise", d.noise); put("brightness", d.brightness); put("highlights", d.highlights)
                 put("shadows", d.shadows); put("contrast", d.contrast); put("range", d.range)
                 put("colorfulness", d.colorfulness); put("faces", d.faces); put("face_ratio", d.faceRatio)
+                put("aspect", d.aspect)
                 put("scale", d.scale)
                 putJsonObject("crops") {
                     for ((k, c) in d.crops) putJsonObject(k) { put("detail_kept", c.detailKept); put("faces_inside", c.facesInside) }
@@ -90,10 +93,10 @@ class ParityTest {
         }
     }
 
-    private fun decide(items: List<Item>, request: Request): JsonObject {
+    private fun decide(items: List<Item>, request: Request, fb: Feedback = Feedback()): JsonObject {
         val style = request.style
-        val scored = Composer.scorePool(items, request)
-        val posts = Composer.buildPosts(items, request)
+        val scored = Composer.scorePool(items, request, feedback = fb)
+        val posts = Composer.buildPosts(items, request, feedback = fb)
         return buildJsonObject {
             putJsonObject("dup") { for ((k, v) in Grouping.duplicateGroups(items)) put(k.toString(), v.toString()) }
             putJsonObject("scene") { for ((k, v) in Grouping.sceneGroups(items)) put(k.toString(), v.toString()) }
@@ -110,7 +113,7 @@ class ParityTest {
             }
             putJsonArray("replacement") {
                 for ((i, p) in posts.withIndex()) for (pos in listOf(0, p.ids.size - 1).distinct()) {
-                    val r = Composer.replacement(items, request, p, pos)
+                    val r = Composer.replacement(items, request, p, pos, feedback = fb)
                     add(buildJsonObject { put("post", i); put("position", pos); put("id", r?.toString()?.let { JsonPrimitive(it) } ?: JsonNull) })
                 }
             }
@@ -130,6 +133,25 @@ class ParityTest {
         if (det.size >= 6) { det[1].pinned = true; det[3].liked = true; det[5].disliked = true }
         return picked
     }
+
+    /** Benzetimli geri bildirim: dikey karelerin beğenildiği, yataylardan birkaçının değiştirildiği bir kullanıcı. */
+    private fun feedbackFor(c: Case, items: List<Item>): Feedback {
+        if (!c.taste) return Feedback()
+        val det = items.filter { it.detail != null }
+        val liked = det.filter { it.detail!!.aspect < 0.9 }.take(6).map { Taste.features(it.detail!!) }
+        val dropped = det.filter { it.detail!!.aspect >= 0.9 }.take(3).map { Taste.features(it.detail!!) }
+        return Feedback(liked, dropped)
+    }
+
+    private fun fbJson(fb: Feedback) = buildJsonObject {
+        put("liked", JsonArray(fb.liked.map { f -> JsonArray(f.map { JsonPrimitive(it) }) }))
+        put("dropped", JsonArray(fb.dropped.map { f -> JsonArray(f.map { JsonPrimitive(it) }) }))
+    }
+
+    private fun fbOf(o: JsonObject?) = if (o == null) Feedback() else Feedback(
+        o.getValue("liked").jsonArray.map { f -> f.jsonArray.map { it.jsonPrimitive.double }.toDoubleArray() },
+        o.getValue("dropped").jsonArray.map { f -> f.jsonArray.map { it.jsonPrimitive.double }.toDoubleArray() },
+    )
 
     private fun measureImages(): List<Pair<String, Rgb>> = SharedImages.NAMES.map { it to SharedImages.render(it) }
 
@@ -151,10 +173,12 @@ class ParityTest {
         for (c in cases) {
             val items = sampleItems(c)
             val request = Request(style = c.style)
+            val fb = feedbackFor(c, items)
             val obj = buildJsonObject {
                 put("style", styleName(c.style)); put("details", request.details)
                 put("items", JsonArray(items.map { itemJson(it) }))
-                put("expect", decide(items, request))
+                put("feedback", fbJson(fb))
+                put("expect", decide(items, request, fb))
             }
             File(dir, "case-${c.name}.json").writeText(json.encodeToString(JsonElement.serializer(), obj) + "\n")
         }
@@ -188,7 +212,7 @@ class ParityTest {
         (o["d"] as? JsonObject)?.let { d ->
             fun n(k: String) = d.getValue(k).jsonPrimitive.double
             item.detail = Detail(
-                width = 0, height = 0, aspect = 1.0, sharpness = n("sharpness"), sharpSmooth = n("sharp_smooth"),
+                width = 0, height = 0, aspect = n("aspect"), sharpness = n("sharpness"), sharpSmooth = n("sharp_smooth"),
                 sharpMin = n("sharp_min"), noise = n("noise"), brightness = n("brightness"), highlights = n("highlights"),
                 shadows = n("shadows"), contrast = n("contrast"), range = n("range"), colorfulness = n("colorfulness"),
                 faces = d.getValue("faces").jsonPrimitive.int, faceRatio = n("face_ratio"),
@@ -214,7 +238,7 @@ class ParityTest {
             val request = Request(style = Style.valueOf(obj.getValue("style").jsonPrimitive.content.uppercase()),
                 details = obj.getValue("details").jsonPrimitive.int)
             val expect = obj.getValue("expect").jsonObject
-            val got = decide(items, request)
+            val got = decide(items, request, fbOf(obj["feedback"] as? JsonObject))
             for (k in expect.keys) assertEquals(expect.getValue(k), got.getValue(k), "${c.name}: $k farklı (KARESEC_PARITY_WRITE=1 ile yeniden yaz, Python'u da güncelle)")
         }
     }
