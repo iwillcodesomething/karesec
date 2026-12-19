@@ -14,8 +14,8 @@ import time
 
 from .adapters.base import AccessBlocked, BadImage, Candidate, TransientError
 from .analysis import analyze_detail, analyze_preview
-from .composer import build_posts
-from .grouping import duplicate_groups, event_key, scene_groups
+from .composer import build_posts, score_pool
+from .grouping import duplicate_groups, events, scene_groups
 from .request import BATCH, MAX_POSTS, Request
 
 PHASE_DISCOVER = "Adaylar bulunuyor"
@@ -32,6 +32,88 @@ def as_candidate(row) -> Candidate:
     return Candidate(id=row["id"], source=row["source"], scope=row["scope"], taken=row.get("taken"))
 
 
+FOCUS_PER_EVENT = 10
+ADAPT_MIN = 8  # uyarlamalı odak için gereken en az ayrıntı
+DONE_SCENES = 6  # bu kadar farklı sahneden güçlü kare: olay tamam
+HOPELESS_AFTER = 5  # bu kadar ayrıntıdan sonra 2 sahneden güçlü kare yoksa olay umutsuz
+ADAPT_STEP = 6  # ayrıntı sırası her bu kadar ayrıntıda yeniden hesaplanır
+EARLY_SLOTS = 2
+
+
+def preview_quality(x, mates) -> float:
+    """Önizlemeye göre temsilci önceliği: aynı serinin karelerinde pozlaması aşırı olmayan ve en net olan."""
+    p = x["p"]
+    best = max(max(float(m["p"].get("sharp", 0.0)) for m in mates), 1e-9)
+    q = float(p.get("sharp", 0.0)) / best
+    b = float(p.get("brightness", 0.5))
+    if b < 0.15 or b > 0.85:
+        q -= 1.0
+    q -= 2 * float(p.get("clipped", 0.0))
+    return q
+
+
+def detail_order(items, request):
+    """Ayrıntı bütçesinin sırası. Her tekrar grubundan bir temsilci (önizlemede en iyi görünen);
+    olaylar gönderi çıkarma olasılığına göre (farklı sahne sayısı) sıralanır. Bütçe önce en umutlu
+    birkaç olaya yoğunlaşır (olay başına ~10), sonra kalanlara.
+    """
+    dups = duplicate_groups(items)
+    scenes = scene_groups(items)
+    by_dup = {}
+    for x in items:
+        by_dup.setdefault(dups[x["id"]], []).append(x)
+    pq = {x["id"]: preview_quality(x, by_dup[dups[x["id"]]]) for x in items}
+    style = request.style
+    ranked = sorted(items, key=lambda x: (bool(x.get("pinned")), bool(x.get("liked")), bool(x.get("d")),
+                                          style == "me" and (x["p"].get("faces") or 0) > 0,
+                                          pq[x["id"]], x.get("scope") == "favorites", -x["p"]["flat"]), reverse=True)
+    reps = {}
+    for x in ranked:
+        if not x.get("disliked"):
+            reps.setdefault(dups[x["id"]], x)
+    keys = events(items, style)
+    screens_ok = request.wants_screens()
+    evs = {}
+    for x in reps.values():
+        if (x["p"].get("screen_hint") or x["p"].get("doc_hint")) and not screens_ok:
+            continue  # işaretli; niyet bunu istemiyorsa ayrıntı bütçesi harcanmaz
+        evs.setdefault(keys[x["id"]], []).append(x)
+    # Uyarlamalı odak (Kotlin detailOrderFor ile aynı): yeterince güçlü ve farklı sahnesi olan olay
+    # "tamam", birkaç ayrıntıya rağmen güçlü karesi çıkmayan olay "umutsuz" sayılır; odaktan çıkarlar.
+    strong_scenes, detailed_in = {}, {}
+    detailed_now = [x for x in items if x.get("d")]
+    if len(detailed_now) >= ADAPT_MIN:
+        for x in score_pool(detailed_now, request):
+            e = keys[x["id"]]
+            detailed_in[e] = detailed_in.get(e, 0) + 1
+            if not x["weak"]:
+                strong_scenes.setdefault(e, set()).add(scenes[x["id"]])
+
+    def settled(e):
+        st = len(strong_scenes.get(e, ()))
+        return st >= DONE_SCENES or (detailed_in.get(e, 0) >= HOPELESS_AFTER and st < 2)
+
+    groups = sorted(evs.items(), key=lambda kv: (any(x.get("pinned") or x.get("liked") for x in kv[1]),
+                                                 min(len({scenes[x["id"]] for x in kv[1]}), 8), len(kv[1])), reverse=True)
+    if style not in {"dump", "single"}:
+        groups = sorted(groups, key=lambda kv: settled(kv[0]))  # kararlı sıralama
+    lanes = []
+    for _key, members in groups:
+        seen, first, later = set(), [], []
+        for x in sorted(members, key=lambda x: pq[x["id"]], reverse=True):
+            (later if scenes[x["id"]] in seen else first).append(x)
+            seen.add(scenes[x["id"]])
+        lanes.append(first + later)
+    k = len(lanes) if style in {"dump", "single"} else max(2, request.details // FOCUS_PER_EVENT)
+    order = []
+    for part in (lanes[:k], lanes[k:]):
+        while any(part):
+            for lane in part:
+                if lane:
+                    order.append(lane.pop(0))
+    return order, dups, scenes
+
+
 class Engine:
     def __init__(self, store, adapter, vision=None, sleep=time.sleep):
         self.store, self.adapter, self.vision = store, adapter, vision
@@ -39,7 +121,7 @@ class Engine:
 
     @property
     def version(self):
-        return self.vision.version if self.vision else "rules-0.2+none"
+        return self.vision.version if self.vision else "rules-0.4+none"
 
     # -- yardımcılar ------------------------------------------------------
     def slots(self, jid, request, sources):
@@ -113,7 +195,10 @@ class Engine:
             slots = self.slots(jid, request, sources)
             # Her dilime eşit pay: küçük bütçede de arşivin farklı derinliklerine bakılır.
             quota = max(8, -(-request.previews // max(1, len(slots))))
-            early = max(2, request.details // (len(slots) + 2))
+            # Bütçenin çoğu bütün adaylar görüldükten sonra harcanır; yalnız ilk dilimlerde küçük bir pay
+            # erken sonuç içindir (Android ile aynı).
+            early = max(2, request.details // 8)
+            slot_no = 0
             for rnd in (0, 1):  # ikinci tur yalnızca bütçe dolmadıysa (yeni adaylar, tekrar yok)
                 for slot in slots:
                     key = (*slot, rnd)
@@ -128,7 +213,9 @@ class Engine:
                         return
                     done.add(key)
                     s.update(jid, cursor=json.dumps({"done": [list(x) for x in done]}))
-                    self.refine(jid, request, stop, batch=early)
+                    if slot_no < EARLY_SLOTS:
+                        self.refine(jid, request, stop, batch=early)
+                    slot_no += 1
             if stop():
                 return
             self.refine(jid, request, stop, batch=request.details)
@@ -188,36 +275,10 @@ class Engine:
                 s.bump(jid, "reused")
 
     def detail_order(self, items, request):
-        """Ayrıntı bütçesini olaylara ve sahnelere yayar; her tekrar grubundan biri."""
-        dups = duplicate_groups(items)
-        scenes = scene_groups(items)
+        """Ayrıntı sırası (Kotlin Search.detailOrder ile aynı); grupları da kaydeder."""
+        order, dups, scenes = detail_order(items, request)
         self.store.set_groups(dups, "group_id")
         self.store.set_groups(scenes, "scene_id")
-        screens_ok = request.wants_screens()
-        reps = {}
-        ranked = sorted(items, key=lambda x: (x.get("pinned", 0), x.get("liked", 0), bool(x.get("d")),
-                                              x["scope"] == "favorites", -x["p"]["flat"]), reverse=True)
-        for x in ranked:
-            if x.get("disliked"):
-                continue
-            reps.setdefault(dups[x["id"]], x)
-        events = {}
-        for x in reps.values():
-            if (x["p"]["screen_hint"] or x["p"]["doc_hint"]) and not screens_ok:
-                continue  # işaretli; niyet bunu istemiyorsa ayrıntı bütçesi harcanmaz
-            events.setdefault(event_key(x, request.style), []).append(x)
-        lanes = []
-        for members in sorted(events.values(), key=len, reverse=True):
-            seen_scene, first, later = set(), [], []
-            for x in members:
-                (later if scenes[x["id"]] in seen_scene else first).append(x)
-                seen_scene.add(scenes[x["id"]])
-            lanes.append(first + later)
-        order = []
-        while any(lanes):
-            for lane in lanes:
-                if lane:
-                    order.append(lane.pop(0))
         return order
 
     def refine(self, jid, request, stop, batch):
@@ -228,14 +289,21 @@ class Engine:
         s.update(jid, phase=PHASE_GROUP)
         order = self.detail_order(items, request)
         s.update(jid, phase=PHASE_DETAIL)
-        n = 0
-        for x in order:
+        n = step = i = 0
+        while i < len(order):
+            x = order[i]
+            i += 1
             if stop():
                 return
             if x.get("d") and x.get("analysis_version") == self.version:
                 continue  # önceki turdan yeniden kullanılır
             if s.job(jid)["details"] >= request.details or n >= batch:
                 break
+            if step >= ADAPT_STEP:
+                # Ara sonuçlarla sırayı yenile: tamamlanan olaylar odaktan çıkar (Kotlin refine ile aynı).
+                step, i = 0, 0
+                order = self.detail_order(s.job_items(jid), request)
+                continue
             try:
                 path, _ = self._image(jid, as_candidate(x), "detail")
                 analysis, emb = analyze_detail(path, self.vision)
@@ -246,6 +314,7 @@ class Engine:
             s.set_analysis(x["id"], "detail", analysis, self.version, emb)
             s.bump(jid, "details")
             n += 1
+            step += 1
         self.compose(jid, request)
 
     def compose(self, jid, request):

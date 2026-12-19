@@ -89,7 +89,7 @@ class Vision:
 
     @property
     def version(self) -> str:
-        parts = ["rules-0.2"]
+        parts = ["rules-0.4"]
         if self.installed("embed"):
             parts.append("mnv2")
         if self.installed("face"):

@@ -1,0 +1,65 @@
+{
+    "clean": {
+        "sharp_smooth": 420.75690203158797,
+        "sharp_min": 120.35825318476122,
+        "noise": 7.351905915211132,
+        "p_brightness": 0.5089393765318627,
+        "p_clipped": 0.0,
+        "p_sharp": 120.35825318476122,
+        "doc_hint": false
+    },
+    "blur": {
+        "sharp_smooth": 49.214209450389646,
+        "sharp_min": 11.992224740580621,
+        "noise": 1.6492395547216259,
+        "p_brightness": 0.5058686300040849,
+        "p_clipped": 0.0,
+        "p_sharp": 11.992224740580621,
+        "doc_hint": false
+    },
+    "motion": {
+        "sharp_smooth": 115.15922450076297,
+        "sharp_min": 10.804722458016306,
+        "noise": 2.08497985053035,
+        "p_brightness": 0.507260071997549,
+        "p_clipped": 0.0,
+        "p_sharp": 10.804722458016306,
+        "doc_hint": false
+    },
+    "dark": {
+        "sharp_smooth": 37.86000586130229,
+        "sharp_min": 10.888625038236535,
+        "noise": 2.957235851146895,
+        "p_brightness": 0.15094752093545752,
+        "p_clipped": 4.8828125E-4,
+        "p_sharp": 10.888625038236535,
+        "doc_hint": false
+    },
+    "bright": {
+        "sharp_smooth": 535.5425898738374,
+        "sharp_min": 142.5707255744711,
+        "noise": 7.21891535952932,
+        "p_brightness": 0.8241124770220588,
+        "p_clipped": 0.21370442708333334,
+        "p_sharp": 142.5707255744711,
+        "doc_hint": false
+    },
+    "noise": {
+        "sharp_smooth": 425.9114555774438,
+        "sharp_min": 118.17581252043874,
+        "noise": 14.717990737834317,
+        "p_brightness": 0.5010234757965686,
+        "p_clipped": 0.0,
+        "p_sharp": 118.17581252043874,
+        "doc_hint": false
+    },
+    "doc": {
+        "sharp_smooth": 861.9223394461715,
+        "sharp_min": 263.36986710643396,
+        "noise": 0.0,
+        "p_brightness": 0.7941176470588235,
+        "p_clipped": 0.0,
+        "p_sharp": 263.36986710643396,
+        "doc_hint": true
+    }
+}

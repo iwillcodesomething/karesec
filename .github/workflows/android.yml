@@ -1,0 +1,165 @@
+name: APK Derle
+on:
+  push:
+    branches: [claude/karesec-android, main]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: apk-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Gizlilik denetimi
+        working-directory: .
+        run: python3 scripts/privacy_check.py
+
+      - name: Yerel modeller (önbellek)
+        uses: actions/cache@v4
+        with:
+          path: android/app/src/main/assets/models
+          key: android-models-opencv-zoo-48b10fa5-v1
+      - name: Yerel modeller (sabit sürüm, boyut ve SHA-256 doğrulamalı)
+        run: |
+          set -euo pipefail
+          base=https://media.githubusercontent.com/media/opencv/opencv_zoo/48b10fa505aeb51fbd127fc60a5c660040e823b7/models
+          dir=app/src/main/assets/models
+          mkdir -p "$dir"
+          get() { # ad yol boyut sha
+            f="$dir/$1"
+            if [ -f "$f" ] && echo "$4  $f" | sha256sum -c --status; then echo "$1 önbellekte"; return; fi
+            curl -fsSL --retry 3 -o "$f" "$base/$2"
+            [ "$(stat -c %s "$f")" = "$3" ] || { echo "$1 boyutu beklenenden farklı"; exit 1; }
+            echo "$4  $f" | sha256sum -c
+          }
+          get mnv2.onnx  image_classification_mobilenet/image_classification_mobilenetv2_2022apr.onnx 13964571 c0c3f76d93fa3fd6580652a45618618a220fced18babf65774ed169de0432ad5
+          get yunet.onnx face_detection_yunet/face_detection_yunet_2023mar.onnx 232589 8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4
+          get sface.onnx face_recognition_sface/face_recognition_sface_2021dec_int8.onnx 9896933 2b0e941e6f16cc048c20aee0c8e31f569118f65d702914540f7bfdc14048d78a
+
+      # Yayımlanan sürümlerin imza sertifikası (SHA-256, gizli değildir). Telefondaki uygulama yalnız aynı
+      # anahtarla imzalanmış sürümle güncellenir; anahtar farklıysa APK derlenir ama sürüm yayımlanmaz.
+      # Önbellek dala bağlıdır: ana daldaki derleme bu dalın önbelleğini göremez.
+      # İmza anahtarı: varsa depo sırrı; yoksa bu dal için önbellekte saklanan anahtar; o da yoksa yeni anahtar.
+      # Anahtar değişirse telefondaki eski sürümün üzerine kurulmaz (önce kaldırmak gerekir).
+      - name: İmza anahtarı (önbellek)
+        if: ${{ github.event_name != 'pull_request' }}
+        uses: actions/cache@v4
+        with:
+          path: ~/.karesec-signing
+          key: karesec-signing-v1
+      - name: İmza anahtarı
+        if: ${{ github.event_name != 'pull_request' }}
+        env:
+          KS_B64: ${{ secrets.KARESEC_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.KARESEC_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          d=~/.karesec-signing; mkdir -p "$d"
+          if [ -n "${KS_B64:-}" ]; then
+            echo "$KS_B64" | base64 -d > "$d/secret.jks"; ks="$d/secret.jks"; pass="$KS_PASS"; echo "Kaynak: depo sırrı"
+          else
+            ks="$d/karesec.jks"; pass=karesec-ci
+            if [ ! -f "$ks" ]; then
+              keytool -genkeypair -keystore "$ks" -storepass "$pass" -keypass "$pass" -alias karesec \
+                -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=KareSec" -noprompt
+              echo "Kaynak: yeni anahtar üretildi"
+            else
+              echo "Kaynak: önbellekteki anahtar"
+            fi
+          fi
+          echo "KARESEC_KEYSTORE=$ks" >> "$GITHUB_ENV"
+          echo "KARESEC_KEYSTORE_PASSWORD=$pass" >> "$GITHUB_ENV"
+          echo "KARESEC_KEY_ALIAS=karesec" >> "$GITHUB_ENV"
+          fp=$(keytool -list -v -keystore "$ks" -storepass "$pass" -alias karesec | grep -E "SHA256:" | head -1 | sed 's/.*SHA256: *//')
+          echo "Anahtar parmak izi: $fp"
+          echo "KEY_FP=$fp" >> "$GITHUB_ENV"
+
+      - name: Motor testleri ve APK
+        env:
+          VERSION_CODE: ${{ github.run_number }}
+          VERSION_NAME: 0.6.${{ github.run_number }}
+        run: ./gradlew --no-daemon :engine:test :app:assembleRelease
+
+      - name: APK denetimi (internet izni yok, modeller içinde)
+        run: |
+          set -euo pipefail
+          apk=app/build/outputs/apk/release/app-release.apk
+          cp "$apk" KareSec.apk
+          aapt=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort -V | tail -1)
+          "$aapt" dump permissions KareSec.apk | tee perms.txt
+          if grep -q "android.permission.INTERNET" perms.txt; then echo "HATA: INTERNET izni var"; exit 1; fi
+          unzip -l KareSec.apk | grep -E "assets/models/(mnv2|yunet|sface)\.onnx|libopencv_java4\.so"
+          [ "$(unzip -l KareSec.apk | grep -cE 'assets/models/(mnv2|yunet|sface)\.onnx')" = 3 ]
+          bt=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          echo "build-tools: $bt"
+          sig=$("$bt/apksigner" verify --print-certs KareSec.apk 2>&1) || { echo "$sig"; echo "HATA: imza doğrulanamadı"; exit 1; }
+          echo "$sig" | grep -iE "sha-256|signer" | head -3
+          "$aapt" dump badging KareSec.apk | grep -E "^package:" | tee badging.txt
+          grep -q "versionName='0.6.${{ github.run_number }}'" badging.txt
+          ls -l KareSec.apk; sha256sum KareSec.apk | tee KareSec.apk.sha256
+
+      - name: Sürüm notları
+        working-directory: .
+        run: |
+          {
+            echo "KareSeç Android 0.6.${{ github.run_number }} (commit ${{ github.sha }})."
+            echo
+            cat docs/SURUM-NOTLARI.md
+            echo
+            echo "SHA-256: $(cut -d' ' -f1 android/KareSec.apk.sha256)"
+          } > notes.md
+
+      - uses: actions/upload-artifact@v4
+        continue-on-error: true  # depolama kotası doluysa sürüm yine de Release'e konur
+        with:
+          name: KareSec-${{ github.run_number }}
+          path: android/KareSec.apk
+          retention-days: 7
+
+      - name: İmza anahtarı yayımlanan sürümlerle aynı mı?
+        if: ${{ github.event_name != 'pull_request' }}
+        run: |
+          if [ "${KEY_FP:-}" = "$EXPECTED_FP" ]; then echo "PUBLISH=1" >> "$GITHUB_ENV"; echo "Anahtar aynı; sürüm yayımlanacak."
+          else echo "PUBLISH=0" >> "$GITHUB_ENV"; echo "::warning::İmza anahtarı yayımlanan sürümlerinkinden farklı; telefondaki uygulamanın üstüne kurulamaz. Sürüm yayımlanmadı (depo sırrı KARESEC_KEYSTORE_BASE64 eklenirse çözülür)."; fi
+        env:
+          EXPECTED_FP: D8:92:8E:91:C6:F5:90:C5:64:CB:99:D1:DD:2B:A5:B8:A9:75:99:76:25:AB:3F:50:AA:05:73:09:0E:C2:DB:85
+
+      - name: Release'e koy
+        if: ${{ github.event_name != 'pull_request' && env.PUBLISH == '1' }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: android-${{ github.run_number }}
+          target_commitish: ${{ github.sha }}
+          name: KareSeç 0.6.${{ github.run_number }} (Android)
+          make_latest: true
+          prerelease: false
+          draft: false
+          body_path: notes.md
+          files: |
+            android/KareSec.apk
+            android/KareSec.apk.sha256
+
+      - name: Kalıcı indirme bağlantısını doğrula
+        if: ${{ github.event_name != 'pull_request' && env.PUBLISH == '1' }}
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          latest=$(gh api repos/${{ github.repository }}/releases/latest --jq '.tag_name + " " + (.prerelease|tostring)')
+          echo "En son sürüm: $latest"
+          [ "$latest" = "android-${{ github.run_number }} false" ]
+          gh release download android-${{ github.run_number }} -p KareSec.apk -D /tmp/dl
+          echo "$(cut -d' ' -f1 android/KareSec.apk.sha256)  /tmp/dl/KareSec.apk" | sha256sum -c
