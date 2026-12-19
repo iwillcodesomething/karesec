@@ -51,6 +51,14 @@ object ScreenRules {
 
     fun isVideo(desc: String?): Boolean = desc != null && VIDEO.containsMatchIn(desc)
 
+    private val SHOT = Regex("ekran görüntüsü|ekran kaydı|screenshot|screen recording", RegexOption.IGNORE_CASE)
+
+    /**
+     * Kare açıklaması ekran görüntüsü olduğunu söylüyor mu? Google Fotoğraflar'ın açıklama biçimi
+     * telefonda doğrulanmadı (M0 tanı raporu gösterecek); eşleşmezse yalnız piksel ipucu kalır.
+     */
+    fun looksLikeScreenshot(desc: String?): Boolean = desc != null && SHOT.containsMatchIn(lower(desc))
+
     /**
      * Ekranda görünen bir düğümün fotoğraf karesi olup olmadığı: kareye yakın en-boy, makul
      * genişlik, açıklaması dolu ve video değil. Anı kartları ve başlıklar bu sınamadan geçmez.

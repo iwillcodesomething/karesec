@@ -185,6 +185,15 @@ def central_doc_hint(rgb: np.ndarray, flat: float) -> bool:
     return bool((g > 200).mean() > 0.6 and sat.mean() < 0.10 and flat >= 0.3)
 
 
+def uniform_rows(gray: np.ndarray) -> float:
+    """Bütün genişliği boyunca gri değeri en çok 3 seviye değişen satırların payı."""
+    h, w = gray.shape[:2]
+    if w < 8 or h < 8:
+        return 0.0
+    g = gray.astype(np.int32)
+    return float(((g.max(axis=1) - g.min(axis=1)) <= 3).mean())
+
+
 def analyze_preview(path: Path, vision=None) -> dict:
     data = Path(path).read_bytes()
     rgb, width, height = load_rgb(path, 256)
@@ -196,7 +205,9 @@ def analyze_preview(path: Path, vision=None) -> dict:
     # İpuçları: sınıflandırıcı değildir, eleme nedeni olarak tek başına kullanılmaz.
     q = (rgb // 32).reshape(-1, 3).astype(np.int32)
     top_color = float(np.bincount(q[:, 0] * 64 + q[:, 1] * 8 + q[:, 2]).max() / len(q))
-    screen_hint = bool(long_ratio >= 1.95 and top_color >= 0.45 and flat >= 0.2)
+    # Kare kesit küçük resimde (Google Fotoğraflar ızgarası) en-boy işe yaramaz: tümüyle düz satırlar.
+    screen_hint = bool(long_ratio >= 1.95 and top_color >= 0.45 and flat >= 0.2) or bool(
+        uniform_rows(gray) >= 0.30 and top_color >= 0.40 and flat >= 0.35)
     doc_hint = bool((gray > 200).mean() > 0.6 and sat.mean() < 0.12 and flat >= 0.35) or central_doc_hint(rgb, flat)
     out = {
         "width": width, "height": height, "aspect": round(aspect, 4),

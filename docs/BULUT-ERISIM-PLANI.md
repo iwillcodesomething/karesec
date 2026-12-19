@@ -127,11 +127,13 @@ Picker API puanda eşit, ama "C — cihazda/dış API yok" ölçütü Ekrem içi
 | M4 Veri denetimi | Yalnız Wi-Fi seçeneği, aşama başına veri sayacı | Mobil veride "yalnız Wi-Fi" açıkken tarama başlamaz | Kod yazıldı, telefonda bekliyor |
 | M5 Dayanıklılık | Türkçe/İngilizce arayüz, araya giren pencereler, yarıda kalma | 10 ardışık taramada izin dışı dokunuş 0, beklenmeyen durumda durma 100% | Sırada |
 
+**Telefonda yapılacak 10 kritik deneme:** [TELEFON-TEST-LISTESI.md](TELEFON-TEST-LISTESI.md) (adımlar, beklenen sonuç, başarısızlıkta ne gönderileceği).
+
 **Yalnız Ekrem'in yapabileceği denetimler:** APK kurulumu; kısıtlı ayar ve erişilebilirlik izninin açılması; M0 tanı raporunun paylaşılması; M1–M3 sürelerini ve veri sayaçlarını okumak; önerilerin işe yarayıp yaramadığı.
 
 ## 4. Açık sorular
 
-- **Tarama hâlâ yavaş (açık iş).** Ekrem'in değerlendirmesi: yöntem mantıklı ama yavaş sayılır. Şu an üzerinde çalışılmıyor; öncelik uygulama içi seçim algoritması. Sonra bakılacak fikirler: ekran görüntüsü sayısını azaltmak (bir ekrandan birden çok küçük resim zaten alınıyor), derinlik sayısını aramanın ihtiyacına göre azaltmak, önceki taramanın önbelleğini yeniden kullanmak, ayrıntı yakalamayı yalnız ilk gönderinin adaylarıyla başlatıp sonucu erken göstermek.
+- **Tarama hâlâ yavaş (açık iş).** Ekrem'in değerlendirmesi: yöntem mantıklı ama yavaş sayılır. 0.6'da ayrıntılar döneme göre sıralanıyor (kaba modelde aşama 2 ~240 sn → ~190 sn); telefonda ölçülmedi. Kalan fikirler: ekran görüntüsü sayısını azaltmak (bir ekrandan birden çok küçük resim zaten alınıyor), derinlik sayısını aramanın ihtiyacına göre azaltmak, önceki taramanın önbelleğini yeniden kullanmak, ayrıntı yakalamayı yalnız ilk gönderinin adaylarıyla başlatıp sonucu erken göstermek.
 - Google Fotoğraflar ızgara karelerinin erişilebilirlik açıklaması hangi biçimde (tarih, tür)? (M0 cevaplar)
 - Hızlı kaydırma çubuğu sürüklenince ara küçük resimler indiriliyor mu?
 - Ekran görüntüsü hızı (saniyede yaklaşık üç) tarama süresini ne kadar uzatır?
@@ -148,3 +150,4 @@ Picker API puanda eşit, ama "C — cihazda/dış API yok" ölçütü Ekrem içi
 - 14 Aralık 2026 — M0–M2 ve M4 kodu yazıldı (0.5). Kaydırma çubuğu çalışmazsa sürücü veri harcamamak için uzun kaydırma yapmaz, yalnız en yeni sayfaları tarar ve bunu açıkça söyler. Tam ekran yakalama yaklaşık 1080 piksel genişliktedir; Instagram'ın gösterdiği çözünürlüğe yakın olduğundan M3'ün (asıl dosya) her gönderi için gerekip gerekmediği telefonda görülecek.
 - 14 Aralık 2026 — Ekrem: tarama hâlâ yavaş, ama öncelik seçim algoritmasını "mükemmele yakın" yapmak. Tarama hızı açık iş olarak 4. bölüme yazıldı; algoritma için ölçüm düzeneği kuruluyor (docs/EVALUATION.md).
 - 15 Aralık 2026 — Seçim motoru ikinci tur (0.5.21): uyarlamalı ayrıntı bütçesi, setlere öncelik ve modelsiz tercih öğrenme. 16 sahte ruloda temiz gönderi 0,78 → 0,79, gezi 0,48 → 0,52, ortak ışığı olmayan zor senaryo 0,71 → 0,76. Tam boy (1024 px) ayrıntıda masaüstünde arama ~11 sn; telefon ölçümü bekliyor. Tarama hızı açık iş olarak kalıyor.
+- 19 Aralık 2026 — Ekrem: "gerçek ve çalışan bir release". 0.6: ayrıntılar döneme göre sıralı (dönem atlaması 30→19, kararlar aynı), tarama dizini toplu yazılıyor, görüntüler bırakılıyor, ızgara karesinde ekran görüntüsü tanıma 0,47→0,97, analiz önbelleği 20.000 kareyle sınırlı. Telefon test listesi eklendi. Sürüm ön sürüm işaretsiz; telefonda hâlâ denenmedi.

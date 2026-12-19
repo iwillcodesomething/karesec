@@ -13,6 +13,13 @@ interface Library {
 
     /** En uzun kenarı ~1024 piksel ayrıntı görüntüsü. */
     fun detail(ref: MediaRef): Rgb
+
+    /**
+     * Ayrıntı okumanın maliyet yeri: yakın değerli kareler art arda okunursa ucuzdur (ör. Google
+     * Fotoğraflar'da aynı dönem ve sayfa). null: sıra fark etmez. Yalnız aynı adım içindeki sırayı
+     * değiştirir; hangi karelere bakılacağı değişmez.
+     */
+    fun locality(ref: MediaRef): Double? = null
 }
 
 /** Cihaz üstü modeller. Hiçbiri ağ kullanmaz. */
@@ -355,6 +362,27 @@ class Search(
 
     fun detailOrder(items: List<Item>, request: Request): List<Item> = detailOrderFor(items, request)
 
+    /**
+     * [from]'dan başlayan, ayrıntısı alınacak sıradaki [k] kareyi kitaplığın maliyet yerine göre
+     * kendi aralarında sıralar (küme aynı kalır; yalnız okuma sırası değişir). Pencerenin bittiği
+     * sırayı döndürür.
+     */
+    private fun localize(order: MutableList<Item>, from: Int, k: Int): Int {
+        if (k <= 0) return order.size
+        val idx = ArrayList<Int>()
+        var j = from
+        while (j < order.size && idx.size < k) { if (needsDetail(order[j])) idx += j; j++ }
+        if (idx.size > 1) {
+            val keyed = idx.map { order[it] }
+            val keys = keyed.map { lib.locality(it.ref) }
+            if (keys.any { it != null }) {
+                val sorted = keyed.indices.sortedWith(compareBy<Int> { keys[it] ?: Double.NEGATIVE_INFINITY }).map { keyed[it] }
+                idx.forEachIndexed { p, at -> order[at] = sorted[p] }
+            }
+        }
+        return j
+    }
+
     private fun needsDetail(x: Item): Boolean {
         val d = x.detail ?: return true
         if (prefs.meRefs.isNotEmpty() && vision.hasFaceId && d.meRef != prefs.meKey) return true
@@ -369,16 +397,18 @@ class Search(
         listener(s)
         var n = 0
         var step = 0
-        var order = detailOrder(items, s.request)
+        var order = detailOrder(items, s.request).toMutableList()
         var i = 0
+        var windowEnd = 0
         while (i < order.size) {
+            if (i >= windowEnd) windowEnd = localize(order, i, minOf(ADAPT_STEP - step, s.budgetDetails - s.details, batch - n))
             val x = order[i++]
             if (cancelled()) return s
             if (!needsDetail(x)) continue
             if (s.details >= s.budgetDetails || n >= batch) break
             if (step >= ADAPT_STEP) {
                 // Ara sonuçlarla sırayı yenile: tamamlanan olaylar odaktan çıkar.
-                step = 0; order = detailOrder(items, s.request); i = 0; continue
+                step = 0; order = detailOrder(items, s.request).toMutableList(); i = 0; windowEnd = 0; continue
             }
             try {
                 val img = lib.detail(x.ref)

@@ -320,11 +320,13 @@ class PhotosDriver : AccessibilityService() {
         throw Stop("Ekran görüntüsü alınamadı.")
     }
 
+    /** Kesit her zaman ayrı bir kopyadır (tam ekran görüntüsü ayrıca bırakılabilsin). */
     private fun crop(shot: Bitmap, r: Rect): Bitmap? {
         val x = r.left.coerceIn(0, shot.width - 1); val y = r.top.coerceIn(0, shot.height - 1)
         val w = min(r.width(), shot.width - x); val h = min(r.height(), shot.height - y)
         if (w < 32 || h < 32) return null
-        return Bitmap.createBitmap(shot, x, y, w, h)
+        val c = Bitmap.createBitmap(shot, x, y, w, h)
+        return if (c === shot) shot.copy(Bitmap.Config.ARGB_8888, false) else c
     }
 
     /** Küçük resim henüz yüklenmemişse (düz gri/boş) true. */
@@ -336,6 +338,7 @@ class PhotosDriver : AccessibilityService() {
             val l = 0.299 * ((p shr 16) and 255) + 0.587 * ((p shr 8) and 255) + 0.114 * (p and 255)
             sum += l; sq += l * l
         }
+        if (s !== b) s.recycle()
         val mean = sum / 256
         return sq / 256 - mean * mean < 16.0
     }
@@ -369,15 +372,20 @@ class PhotosDriver : AccessibilityService() {
                 var shot = screenshot()
                 var cut = tiles.mapNotNull { t -> crop(shot, t.rect)?.let { t to it } }
                 if (cut.count { placeholder(it.second) } > cut.size / 3) {
+                    cut.forEach { it.second.recycle() }; shot.recycle()
                     delay(900); tiles = settle(); shot = screenshot()
                     cut = tiles.mapNotNull { t -> crop(shot, t.rect)?.let { t to it } }
                 }
+                // Tam ekran görüntüsü (~10 MB) kesitler alınınca bırakılır; büyük arşivde bellek birikmesin.
+                shot.recycle()
                 for ((t, b) in cut) {
-                    if (!seen.add(t.desc) || placeholder(b)) continue
-                    val d = if (contiguous) 0f else f
-                    val page = if (contiguous) i * pages + p else p
-                    onCrop(Crop(b, t.desc, ScreenRules.parseDate(t.desc, ZoneId.systemDefault()), d, page))
-                    crops++
+                    try {
+                        if (!seen.add(t.desc) || placeholder(b)) continue
+                        val d = if (contiguous) 0f else f
+                        val page = if (contiguous) i * pages + p else p
+                        onCrop(Crop(b, t.desc, ScreenRules.parseDate(t.desc, ZoneId.systemDefault()), d, page))
+                        crops++
+                    } finally { b.recycle() } // onCrop kareyi diske yazıp hemen döner; kesit tutulmaz
                 }
                 progress("Derinlik ${i + 1}/${depths.size}: $crops kare okundu")
                 if (!scroll(true)) break
@@ -398,9 +406,16 @@ class PhotosDriver : AccessibilityService() {
     suspend fun capture(desc: String, depth: Float, page: Int, cancelled: () -> Boolean): Bitmap? = mutex.withLock {
         if (cancelled()) return null
         openPhotos()
-        if (position != depth to page) {
-            if (depth > 0.01f) { if (!jump(depth)) return null } else toTop()
-            repeat(page) { if (!scroll(true)) return null; delay(350) }
+        val here = position
+        if (here != depth to page) {
+            val diff = if (here != null && here.first == depth) page - here.second else Int.MAX_VALUE
+            if (diff in -2..6) {
+                // Aynı dönemdeyiz: baştan atlamak (~4 sn) yerine birkaç sayfa kaydırmak yeter.
+                repeat(kotlin.math.abs(diff)) { if (!scroll(diff > 0)) { position = null; return null }; delay(350) }
+            } else {
+                if (depth > 0.01f) { if (!jump(depth)) return null } else toTop()
+                repeat(page) { if (!scroll(true)) return null; delay(350) }
+            }
             position = depth to page
         }
         var tile = settle().firstOrNull { it.desc == desc }
@@ -424,6 +439,7 @@ class PhotosDriver : AccessibilityService() {
         delay(1300) // yüksek çözünürlüklü görüntünün yüklenmesi için
         val shot = screenshot()
         val out = viewerCrop(shot)
+        if (out !== shot) shot.recycle()
         back()
         delay(500)
         if (settle(2500).isEmpty()) { back(); delay(500); position = null }
@@ -443,7 +459,9 @@ class PhotosDriver : AccessibilityService() {
         }
         if (bottom - top < h / 3) { top = 0; bottom = h }
         val band = Bitmap.createBitmap(shot, 0, top, shot.width, bottom - top)
-        return trimDark(band)
+        val out = trimDark(band)
+        if (band !== shot && band !== out) band.recycle()
+        return out
     }
 
     private fun trimDark(b: Bitmap): Bitmap? {

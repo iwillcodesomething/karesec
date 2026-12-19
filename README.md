@@ -4,7 +4,7 @@ Google Fotoğraflar bulutundan ve telefonundaki galeriden, gönderiyi senin yeri
 
 Başarı ölçütü bütün arşivi taramak değil, makul sayıda kareye bakarak paylaşmak isteyeceğin bir veya birkaç gönderiyi az işlemle bulmaktır.
 
-> **Durum:** APK GitHub Actions'ta derleniyor; **gerçek telefonda henüz denenmedi**. Google 2025'ten beri bulut arşivini API ile okumaya izin vermediği için 0.5'te KareSeç, erişilebilirlik izniyle Google Fotoğraflar uygulamasını kendisi kaydırıp ekranda görünen küçük resimleri okur ("Tara ve gönderi bul"); yalnız güçlü adayları tam ekran açar. Elle yedek: Android seçicisi ve Paylaş. Bulut erişim planı: [docs/BULUT-ERISIM-PLANI.md](docs/BULUT-ERISIM-PLANI.md). Ayrıntılar: [docs/STATUS.md](docs/STATUS.md), [docs/DECISIONS.md](docs/DECISIONS.md).
+> **Durum:** APK GitHub Actions'ta derleniyor; **gerçek telefonda henüz denenmedi**. Google 2025'ten beri bulut arşivini API ile okumaya izin vermediği için 0.5'te KareSeç, erişilebilirlik izniyle Google Fotoğraflar uygulamasını kendisi kaydırıp ekranda görünen küçük resimleri okur ("Tara ve gönderi bul"); yalnız güçlü adayları tam ekran açar. Elle yedek: Android seçicisi ve Paylaş. Bulut erişim planı: [docs/BULUT-ERISIM-PLANI.md](docs/BULUT-ERISIM-PLANI.md). Telefonda deneme listesi: [docs/TELEFON-TEST-LISTESI.md](docs/TELEFON-TEST-LISTESI.md). Sürüm notları: [docs/SURUM-NOTLARI.md](docs/SURUM-NOTLARI.md). Ayrıntılar: [docs/STATUS.md](docs/STATUS.md), [docs/DECISIONS.md](docs/DECISIONS.md).
 
 ## Android: kurulum
 

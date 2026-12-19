@@ -85,4 +85,11 @@ class ScreenRulesTest {
         assertTrue(d.first() >= 0f && d.last() <= 0.97f)
         assertTrue(ScreenRules.depths(6, seed = 1, older = true).all { it >= 0.35f })
     }
+
+    @Test fun screenshotDescriptions() {
+        assertTrue(ScreenRules.looksLikeScreenshot("Ekran Görüntüsü, 14 Ara 2026 10:22"))
+        assertTrue(ScreenRules.looksLikeScreenshot("Screenshot - Dec 14, 2026"))
+        assertFalse(ScreenRules.looksLikeScreenshot("Fotoğraf, 14 Ara 2026 10:22"))
+        assertFalse(ScreenRules.looksLikeScreenshot(null))
+    }
 }

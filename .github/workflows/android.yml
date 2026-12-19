@@ -84,7 +84,7 @@ jobs:
       - name: Motor testleri ve APK
         env:
           VERSION_CODE: ${{ github.run_number }}
-          VERSION_NAME: 0.5.${{ github.run_number }}
+          VERSION_NAME: 0.6.${{ github.run_number }}
         run: ./gradlew --no-daemon :engine:test :app:assembleRelease
 
       - name: APK denetimi (internet izni yok, modeller içinde)
@@ -97,7 +97,22 @@ jobs:
           if grep -q "android.permission.INTERNET" perms.txt; then echo "HATA: INTERNET izni var"; exit 1; fi
           unzip -l KareSec.apk | grep -E "assets/models/(mnv2|yunet|sface)\.onnx|libopencv_java4\.so"
           [ "$(unzip -l KareSec.apk | grep -cE 'assets/models/(mnv2|yunet|sface)\.onnx')" = 3 ]
+          bt=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$bt/apksigner" verify --print-certs KareSec.apk | grep -E "Signer #1 certificate SHA-256"
+          "$aapt" dump badging KareSec.apk | grep -E "^package:" | tee badging.txt
+          grep -q "versionName='0.6.${{ github.run_number }}'" badging.txt
           ls -l KareSec.apk; sha256sum KareSec.apk | tee KareSec.apk.sha256
+
+      - name: Sürüm notları
+        working-directory: .
+        run: |
+          {
+            echo "KareSeç Android 0.6.${{ github.run_number }} (commit ${{ github.sha }})."
+            echo
+            cat docs/SURUM-NOTLARI.md
+            echo
+            echo "SHA-256: $(cut -d' ' -f1 android/KareSec.apk.sha256)"
+          } > notes.md
 
       - uses: actions/upload-artifact@v4
         continue-on-error: true  # depolama kotası doluysa sürüm yine de Release'e konur
@@ -112,15 +127,24 @@ jobs:
         with:
           tag_name: android-${{ github.run_number }}
           target_commitish: ${{ github.sha }}
-          name: KareSeç 0.5.${{ github.run_number }} (Android)
+          name: KareSeç 0.6.${{ github.run_number }} (Android)
           make_latest: true
+          prerelease: false
+          draft: false
+          body_path: notes.md
           files: |
             android/KareSec.apk
             android/KareSec.apk.sha256
-          body: |
-            KareSeç Android sürümü 0.5.${{ github.run_number }} (dal: ${{ github.ref_name }}, commit ${{ github.sha }}).
 
-            Kurulum: KareSec.apk dosyasını telefonda indir ve aç. Bilinmeyen kaynak uyarısında bu kez izin ver.
-            Uygulamanın internet izni yoktur; fotoğraf analizi yalnız telefonda çalışır.
-            Yeni: "Tara ve gönderi bul" Google Fotoğraflar uygulamasını erişilebilirlik izniyle kaydırıp ekrandaki küçük resimleri okur (Android 11+; kurulum adımları uygulamada). Elle yedek: "Google Fotoğraflar'dan ekle" ve Paylaş > KareSeç.
-            Bu sürüm gerçek bir telefonda henüz denenmedi.
+      - name: Kalıcı indirme bağlantısını doğrula
+        if: ${{ github.event_name != 'pull_request' }}
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          latest=$(gh api repos/${{ github.repository }}/releases/latest --jq '.tag_name + " " + (.prerelease|tostring)')
+          echo "En son sürüm: $latest"
+          [ "$latest" = "android-${{ github.run_number }} false" ]
+          gh release download android-${{ github.run_number }} -p KareSec.apk -D /tmp/dl
+          echo "$(cut -d' ' -f1 android/KareSec.apk.sha256)  /tmp/dl/KareSec.apk" | sha256sum -c

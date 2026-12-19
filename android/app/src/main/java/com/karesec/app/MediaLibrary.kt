@@ -80,9 +80,9 @@ class MediaLibrary(private val context: Context) : Library {
         return out
     }
 
-    override fun preview(ref: MediaRef): Rgb = toRgb(thumbnail(ref.id, 256))
+    override fun preview(ref: MediaRef): Rgb = toRgb(thumbnail(ref.id, 256), recycle = true)
 
-    override fun detail(ref: MediaRef): Rgb = toRgb(decode(ref.id, 1024))
+    override fun detail(ref: MediaRef): Rgb = toRgb(decode(ref.id, 1024), recycle = true)
 
     fun thumbnail(id: Long, size: Int): Bitmap = resolver.loadThumbnail(uri(id), Size(size, size), null)
 
@@ -99,11 +99,15 @@ class MediaLibrary(private val context: Context) : Library {
     }
 
     companion object {
-        fun toRgb(b0: Bitmap): Rgb {
+        /** [recycle]: görüntü yalnız bu çağrı için çözüldüyse piksel kopyasından sonra bırakılır. */
+        fun toRgb(b0: Bitmap, recycle: Boolean = false): Rgb {
             val b = if (b0.config == Bitmap.Config.ARGB_8888) b0 else b0.copy(Bitmap.Config.ARGB_8888, false)
             val px = IntArray(b.width * b.height)
             b.getPixels(px, 0, b.width, 0, 0, b.width, b.height)
-            return Rgb(b.width, b.height, px)
+            val out = Rgb(b.width, b.height, px)
+            if (b !== b0) b.recycle()
+            if (recycle) b0.recycle()
+            return out
         }
     }
 }

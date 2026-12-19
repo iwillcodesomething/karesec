@@ -212,6 +212,53 @@ Yeniden üretmek için: `KARESEC_EVAL=1 gradle :engine:test --tests '*FeedbackEv
 
 Sınırı: pHash ve renk düzeni iki motorda farklı küçültme kodu kullandığı için aynı görüntüden birkaç bit farklı çıkabilir; eşlik karar katmanında ve yeni ölçülerde denetlenir, bu iki özetin bit düzeyinde aynılığı denetlenmez. Python'da yalnız gün bilinen (saati olmayan) karelerde her gün ayrı olaydır ve seri çekim penceresi uygulanmaz.
 
+### Eleme kapısı, tarama sırası ve büyük kitaplık (0.6)
+
+Üçü de `KARESEC_EVAL=1` ile çalışır (`QualityGateTest`, `LocalityTest`, `LargeLibraryTest`). Hepsi sahte rulolar ve masaüstü JVM'dir; telefon ölçümü değildir.
+
+Bu turda sahte rulodaki bir hata da düzeltildi: çeşit numarası negatif düşen ekran görüntüsü ve belge kareleri fotoğraf sanılıp okunamıyordu (belgelerin yaklaşık yarısı ölçüme hiç girmiyordu). Ortak eşlik dosyaları yeniden yazıldı.
+
+**Ekran görüntüsü ve belge ipucu (8 rulo, klasör ipucu kapalı, yalnız piksel kuralı).** Google Fotoğraflar ızgarasındaki küçük resim ortadan kare kesittir; eski kural en-boy oranına (≥ 1,95) dayandığı için bulut yolunda ekran görüntülerinin yarısını kaçırıyordu. Yeni ek kural en-boydan bağımsızdır: bütün genişliği boyunca tek renk olan satırların payı (arayüz arka planı) ≥ 0,30, baskın renk ≥ 0,40 ve düz alan ≥ 0,35.
+
+| Biçim | Ekran görüntüsü yakalanan | Belge yakalanan | Fotoğrafta yanlış işaret |
+|---|---:|---:|---:|
+| Galeri (gerçek en-boy), önce/sonra | 0,998 / 0,999 | 1,000 / 1,000 | 0,001 / 0,001 |
+| Bulut ızgarası (kare kesit), önce → sonra | 0,473 → 0,973 | 0,730 → 0,685 | 0,001 → 0,001 |
+
+Belge yakalamadaki fark örnek büyüklüğündendir (önce 4, sonra 8 rulo); belge kuralı değişmedi. Gerçek arayüzlerde tek renk satır oranı daha düşük olabilir (fotoğraf akışları, haritalar); gökyüzü patlamış fotoğraflar yanlış işaret alabilir. Kare açıklaması "ekran görüntüsü/screenshot" diyorsa ayrıca işaretlenir; Google Fotoğraflar'ın açıklama biçimi telefonda doğrulanmadı.
+
+**Ayrıntı aşamasında kusur işareti (8 rulo, otomatik tarz).**
+
+| Ayrıntısı alınan kare | Sayı | Kusur işareti | Zayıf sayılan (sete girmez) |
+|---|---:|---:|---:|
+| Bulanık | 11 | 1,000 | 1,000 |
+| Hareket bulanıklığı | 6 | 1,000 | 1,000 |
+| Karanlık | 7 | 1,000 | 1,000 |
+| Patlamış | 8 | 0,750 | 0,875 |
+| Gürültülü | 48 | 1,000 | 1,000 |
+| Temiz | 240 | 0,071 | 0,121 |
+
+Kusurlu karelerin çoğu önizlemede (tekrar grubunun temsilcisi seçilirken) zaten ayrıntı bütçesine girmez; bu tablo bütçeye girenleri gösterir. Zayıf nokta: eşi olmayan, ışığı orta derecede patlamış tek kare (8'de 1) zayıf sayılmadı. Temiz karelerin %7'si yanlış kusur işareti alıyor; bunlar sete girmez, yani bazı iyi kareler kaybedilir.
+
+**Ayrıntıların tarama sırası.** Telefonda her ayrıntı, karenin Google Fotoğraflar'daki yerine gitmeyi gerektirir; başka bir döneme geçmek başa dönüp kaydırma çubuğunu sürüklemek demektir (~4 sn). Motor artık her adımda okuyacağı kareleri (küme aynı) bulundukları döneme ve sayfaya göre sıralar; sürücü aynı dönemde birkaç sayfa ileri/geri kaydırır. Süre, sürücünün beklemelerinden türetilmiş kaba modeldir (atlama ~4 sn, sayfa ~0,35 sn, tam ekran açma ~2,5 sn).
+
+| Ölçüm (8 rulo) | Önce | Sonra |
+|---|---:|---:|
+| Arama başına ayrıntı | 40 | 40 |
+| Arama başına dönem atlaması | 30,1 | 18,8 |
+| Aşama 2 kaba süresi (sn, model) | 240 | 188 |
+| Aynı kareler ve öneriler | - | 8/8 |
+
+**Büyük kitaplık.** Sahte ruloya beş yıla yayılmış ek kareler eklendi.
+
+| Kitaplık | Okunan önizleme | Arama süresi (sn) | Üst veri listesini sıralama (ms) |
+|---|---:|---:|---:|
+| 774 kare | 400 | 4,6 | 1 |
+| 10.774 kare | 400 | 4,3 | 6 |
+| 50.774 kare | 400 | 4,3 | 25 |
+
+Okunan kare sayısı kitaplıkla büyümez. Bellek artışı ölçümü çöp toplayıcı yüzünden gürültülü çıktı (32–75 MB); kitaplık büyüklüğüyle bir eğilim görülmedi. Telefondaki galeri yolunda MediaStore listesi tek sorguyla okunur (10.000 kare için birkaç MB üst veri); Google Fotoğraflar yolunda taranmış kare havuzu 2000 ile sınırlıdır.
+
 ## Canlı deneme protokolü (ilk kullanıcı)
 
-[STATUS.md](STATUS.md) içindeki adımlar. İlk deneme sonucu bu dosyaya, tarihiyle ve “tek kullanıcı, tek arşiv” notuyla eklenecek; genelleme yapılmayacak.
+Galaxy S25+ için 10 maddelik liste: [TELEFON-TEST-LISTESI.md](TELEFON-TEST-LISTESI.md). Eski adımlar: [STATUS.md](STATUS.md). İlk deneme sonucu bu dosyaya, tarihiyle ve “tek kullanıcı, tek arşiv” notuyla eklenecek; genelleme yapılmayacak.

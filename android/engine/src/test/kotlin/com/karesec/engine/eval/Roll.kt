@@ -56,7 +56,7 @@ class Roll(
     /** Bir karenin nasıl çizileceği. */
     private data class Shot(
         val scene: SceneSpec?, val dx: Double, val dy: Double, val zoom: Double,
-        val portrait: Boolean, val defect: String?, val noiseSeed: Int, val screen: Int = -1, val doc: Int = -1,
+        val portrait: Boolean, val defect: String?, val noiseSeed: Int, val screen: Int? = null, val doc: Int? = null,
     )
 
     val start: LocalDate = LocalDate.of(2025, 3, 1)
@@ -166,8 +166,9 @@ class Roll(
 
     fun render(ref: MediaRef, longSide: Int): Rgb {
         val s = shots.getValue(ref.id)
-        if (s.screen >= 0) return Paint.screenshot(s.screen, longSide * 1080 / 2340, longSide)
-        if (s.doc >= 0) return if (s.portrait) Paint.document(s.doc, longSide * 3 / 4, longSide) else Paint.document(s.doc, longSide, longSide * 3 / 4)
+        // Çeşit numarası negatif olabilir (eskiden negatif olanlar yanlışlıkla fotoğraf sayılıp okunamıyordu).
+        if (s.screen != null) return Paint.screenshot(s.screen, longSide * 1080 / 2340, longSide)
+        if (s.doc != null) return if (s.portrait) Paint.document(s.doc, longSide * 3 / 4, longSide) else Paint.document(s.doc, longSide, longSide * 3 / 4)
         val (w, h) = if (s.portrait) longSide * 3 / 4 to longSide else longSide to longSide * 3 / 4
         var img = s.scene!!.render(w, h, s.dx, s.dy, s.zoom)
         img = when (s.defect) {

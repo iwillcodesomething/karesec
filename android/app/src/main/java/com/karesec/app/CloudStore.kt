@@ -7,6 +7,7 @@ import android.graphics.ImageDecoder
 import android.net.Uri
 import androidx.exifinterface.media.ExifInterface
 import com.karesec.engine.MediaRef
+import com.karesec.engine.ScreenRules
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import java.io.File
@@ -61,11 +62,25 @@ class CloudStore(private val context: Context) {
     private fun load(): MutableList<CloudPick> =
         runCatching { KJson.decodeFromString(ser, index.readText()).toMutableList() }.getOrDefault(mutableListOf())
 
+    /** Toplu kipte (tarama sırasında) her karede bütün dizin yeniden yazılmaz; sonda bir kez yazılır. */
+    private var batchDepth = 0
+    private var dirty = false
+
     private fun save() {
+        if (batchDepth > 0) { dirty = true; return }
         val tmp = File(dir, "picks.json.tmp")
         tmp.writeText(KJson.encodeToString(ser, picks))
         tmp.renameTo(index)
+        dirty = false
     }
+
+    /** Tarama boyunca dizin yazmayı erteler (tarama yüzlerce kare ekler); her begin bir end ister. */
+    fun beginBatch() = synchronized(lock) { batchDepth++ }
+
+    fun endBatch() = synchronized(lock) { batchDepth = maxOf(0, batchDepth - 1); if (batchDepth == 0 && dirty) save() }
+
+    /** Ekran karelerinin açıklama dizini: her eklemede listeyi baştan taramamak için. */
+    private val byDesc = HashMap<String, Long>()
 
     fun count(): Int = synchronized(lock) { picks.size }
 
@@ -81,7 +96,9 @@ class CloudStore(private val context: Context) {
      */
     fun addScreen(bmp: Bitmap, desc: String, takenMs: Long?, depth: Float, page: Int): Boolean {
         synchronized(lock) {
-            val old = picks.indexOfFirst { it.origin == "screen" && it.desc == desc }
+            if (byDesc.isEmpty()) picks.forEach { p -> if (p.origin == "screen" && p.desc != null) byDesc[p.desc] = p.id }
+            val known = byDesc[desc]
+            val old = if (known == null) -1 else picks.indexOfFirst { it.id == known }
             if (old >= 0) {
                 // Konum bilgisi tazelenir; görüntü (belki tam ekran) korunur.
                 picks[old] = picks[old].copy(depth = depth, page = page); save()
@@ -90,15 +107,17 @@ class CloudStore(private val context: Context) {
         }
         val id = -(System.currentTimeMillis() * 1000 + (seq++ % 1000))
         file(id).outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, 92, it) }
-        thumbFile(id).outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, 88, it) }
+        // Izgara kesiti zaten küçük resim boyutunda: ikinci kez sıkıştırmak yerine kopyalanır.
+        file(id).copyTo(thumbFile(id), overwrite = true)
         synchronized(lock) {
             picks.add(CloudPick(id, takenMs, System.currentTimeMillis(), bmp.width, bmp.height, bmp.width, bmp.height,
                 "screen", file(id).length(), desc, depth, page))
+            byDesc[desc] = id
             // Havuz sınırsız büyümesin: en eski 2000'den fazlası bırakılır.
             val screens = picks.filter { it.origin == "screen" }
             if (screens.size > 2000) {
                 screens.sortedBy { it.addedMs }.take(screens.size - 2000).forEach { o ->
-                    picks.remove(o); file(o.id).delete(); thumbFile(o.id).delete()
+                    picks.remove(o); file(o.id).delete(); thumbFile(o.id).delete(); o.desc?.let { d -> byDesc.remove(d) }
                 }
             }
             save()
@@ -111,6 +130,7 @@ class CloudStore(private val context: Context) {
         val s = MAX_SIDE.toDouble() / max(bmp.width, bmp.height)
         val b = if (s < 1) Bitmap.createScaledBitmap(bmp, max(1, (bmp.width * s).roundToInt()), max(1, (bmp.height * s).roundToInt()), true) else bmp
         file(id).outputStream().use { b.compress(Bitmap.CompressFormat.JPEG, 92, it) }
+        if (b !== bmp) b.recycle()
         synchronized(lock) {
             val i = picks.indexOfFirst { it.id == id }
             if (i >= 0) { picks[i] = picks[i].copy(width = b.width, height = b.height, origWidth = b.width, origHeight = b.height, upgraded = true, bytes = file(id).length()); save() }
@@ -119,7 +139,9 @@ class CloudStore(private val context: Context) {
 
     fun refs(): List<MediaRef> = synchronized(lock) {
         picks.map {
-            MediaRef(it.id, it.takenMs, it.addedMs, BUCKET, "KareSec/cloud/", it.width, it.height,
+            // Açıklaması ekran görüntüsü diyen kare, galerideki Screenshots klasörü gibi işaretlenir.
+            val path = if (ScreenRules.looksLikeScreenshot(it.desc)) "KareSec/cloud/Screenshots/" else "KareSec/cloud/"
+            MediaRef(it.id, it.takenMs, it.addedMs, BUCKET, path, it.width, it.height,
                 favorite = false, mime = "image/jpeg", sizeBytes = it.bytes, cloud = true)
         }
     }
@@ -204,7 +226,7 @@ class CloudStore(private val context: Context) {
     }
 
     fun clear() = synchronized(lock) {
-        picks.clear(); save()
+        picks.clear(); byDesc.clear(); save()
         imgDir.listFiles()?.forEach { it.delete() }
         thumbDir.listFiles()?.forEach { it.delete() }
     }

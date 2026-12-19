@@ -52,6 +52,17 @@ class AnalysisDb(context: Context) : SQLiteOpenHelper(context, "analysis.db", nu
         analysis.emb?.let { v.put("emb", toBytes(it)) } ?: v.putNull("emb")
         v.put("updated", System.currentTimeMillis())
         writableDatabase.insertWithOnConflict("cache", null, v, SQLiteDatabase.CONFLICT_REPLACE)
+        // Önbellek sınırsız büyümesin (kare başına ~5 KB): ara sıra en eski kayıtlar silinir.
+        if (++puts % 200 == 0 && count() > MAX_ROWS) {
+            writableDatabase.execSQL("DELETE FROM cache WHERE id IN (SELECT id FROM cache ORDER BY updated ASC LIMIT ${count() - MAX_ROWS})")
+        }
+    }
+
+    private var puts = 0
+
+    companion object {
+        /** ~100 MB üst sınır; 10.000+ fotoğraflı arşivde onlarca arama sığar. */
+        const val MAX_ROWS = 20_000L
     }
 
     fun count(): Long = readableDatabase.rawQuery("SELECT COUNT(*) FROM cache", null).use { if (it.moveToFirst()) it.getLong(0) else 0 }

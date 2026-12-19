@@ -80,6 +80,19 @@ object Analyzer {
      * Önizleme ölçümü. [img] en uzun kenarı ~256 piksel olan küçük görüntüdür;
      * [width]/[height] özgün boyutlardır (döndürme uygulanmış).
      */
+    /** Bütün genişliği boyunca gri değeri en çok 3 seviye değişen satırların payı. */
+    fun uniformRows(gray: FloatArray, w: Int, h: Int): Double {
+        if (w < 8 || h < 8) return 0.0
+        var n = 0
+        for (y in 0 until h) {
+            var mn = Float.MAX_VALUE; var mx = -Float.MAX_VALUE
+            val o = y * w
+            for (x in 0 until w) { val v = gray[o + x]; if (v < mn) mn = v; if (v > mx) mx = v }
+            if (mx - mn <= 3f) n++
+        }
+        return n.toDouble() / h
+    }
+
     fun preview(img: Rgb, width: Int, height: Int, screenFolder: Boolean = false, faces: Int = -1): Preview {
         val gray = img.gray()
         val ww = if (width > 0) width else img.w
@@ -100,7 +113,10 @@ object Analyzer {
         val topColor = bins.max().toDouble() / n
         val longRatio = max(aspect, 1 / aspect)
         // İpuçları: sınıflandırıcı değildir; tek başına eleme nedeni değildir.
-        val screen = screenFolder || (longRatio >= 1.95 && topColor >= 0.45 && flat >= 0.2)
+        // Google Fotoğraflar ızgarasındaki küçük resim kare kesittir; en-boy oranı orada işe yaramaz.
+        // Arayüz arka planı satır boyunca tek renktir: tümüyle düz satırların payı en-boydan bağımsız ipucudur.
+        val screen = screenFolder || (longRatio >= 1.95 && topColor >= 0.45 && flat >= 0.2) ||
+            (uniformRows(gray, img.w, img.h) >= 0.30 && topColor >= 0.40 && flat >= 0.35)
         // Belge: ya bütün kare, ya da orta bölge (masada çekilmiş sayfa) parlak, renksiz ve düz.
         var cb = 0; var cs = 0.0; var cn = 0
         for (y in img.h * 15 / 100 until img.h * 85 / 100) for (x in img.w * 15 / 100 until img.w * 85 / 100) {

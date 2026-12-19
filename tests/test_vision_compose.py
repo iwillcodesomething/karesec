@@ -46,6 +46,16 @@ def test_screenshot_is_flagged_not_rejected_by_sharpness(tmp_path):
     assert "sharpness" not in shot["p"], "düşük çözünürlüklü önizlemeden netlik kararı verilmez"
 
 
+def test_square_grid_crop_of_screenshot_is_flagged(tmp_path):
+    """Google Fotoğraflar ızgarasındaki gibi ortadan kare kesilmiş küçük resimde en-boy işe yaramaz."""
+    full = screenshot(2)
+    h, w = full.shape[:2]
+    y0 = (h - w) // 2
+    shot = item(tmp_path, "sq", full[y0:y0 + w], detail=False)
+    photo = item(tmp_path, "ph", scene(7, size=(900, 900), noise=3), detail=False)
+    assert shot["p"]["screen_hint"] and not photo["p"]["screen_hint"]
+
+
 def test_blur_measured_on_detail(tmp_path):
     sharp = item(tmp_path, "s", scene(9))["d"]["sharpness"]
     blurred = item(tmp_path, "b", scene(9, blur=5))["d"]["sharpness"]

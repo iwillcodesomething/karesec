@@ -207,6 +207,7 @@ class KareViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch(Dispatchers.Default) {
             val rx0 = rx()
             var added = 0
+            cloud.beginBatch()
             val summary = try {
                 d.scan(depths, pages = 2, cancelled = { scanCancel.get() },
                     progress = { s -> viewModelScope.launch(Dispatchers.Main) { scanText = s } },
@@ -215,6 +216,8 @@ class KareViewModel(app: Application) : AndroidViewModel(app) {
                 "Tarama durdu: ${e.message}"
             } catch (e: Exception) {
                 "Tarama hata verdi (${e.javaClass.simpleName})."
+            } finally {
+                cloud.endBatch()
             }
             val rx1 = rx()
             val stage1 = if (rx0 < 0 || rx1 < 0) -1 else rx1 - rx0
