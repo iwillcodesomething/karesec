@@ -1,32 +1,28 @@
 # Yol haritası
 
-## Aşama 1 — canlı erişim kapısı (henüz geçilmedi)
-- [x] Ayrı Playwright profili, kullanıcı girişine bırakma, salt okunur adaptör.
-- [x] DOM'da gözlenen kaynak bağlantıları/önizleme adresleriyle sınırlı keşif; özel RPC yok.
-- [x] Yakın tarihler/favoriler/albüm bağlantılarını mevcut DOM'dan keşfetme girişimi.
-- [ ] Gerçek hesapta giriş, favori/albüm/arama ve fotoğraf kartı DOM sözleşmesini doğrulama.
-- [ ] Gerçek tarih bilgisinin bilgi panelinden yerelleştirmelere dayanıklı çıkarılması.
-- [ ] Yüz binlerce fotoğrafta farklı dönemlere etkin atlama; mevcut yaklaşım sınırlı kaydırmadır.
-- Çıkış kapısı: gerçek hesaptan sınırlı aday + önizleme + doğru kaynak fotoğrafa dönüş, kullanıcı tarafından teyit edilmeli.
+## Aşama 1 — Erken dikey akış (bu sürüm, 0.2.0)
+- [x] Yerel arayüz, iş kuyruğu, SQLite, önbellek
+- [x] Bütçeli ve kademeli arama, derinlik örneklemesi
+- [x] Ön eleme, tekrar/sahne/olay gruplama
+- [x] Ayrıntılı ölçümler, isteğe bağlı yerel modeller
+- [x] Set düzeyinde öneri, geri bildirim, düzenleme, dışa aktarma
+- [x] Testler, Ubuntu + macOS CI, gizlilik denetimi
+- [ ] **Canlı Google Fotoğraflar doğrulaması** (hesap sahibinin denemesi, bkz. STATUS.md)
 
-## Aşama 2 — yerel analiz (bağımsız çekirdek hazır)
-- [x] Birebir/algısal tekrar, renk ölçümü, tarih/albüm grupları.
-- [x] Ayrıntılı ölçümler; önizlemeden netlik kararı vermeme.
-- [x] Tek kare/4–8 kare, kapak ve sıra, olayları karıştırmama.
-- [ ] Lisansı ve ağırlık hash'i sabitlenmiş küçük yerel embedding modelinin gerçek cihaz karşılaştırması.
-- [ ] Semantik sahne, plan ölçeği ve güvenilir belge/ekran görüntüsü sınıflaması.
+## Aşama 2 — Canlı arayüze uyum ve kalibrasyon
+- Tanı raporuna göre adaptörü düzeltmek (kart seçicileri, tarih kaynağı, favoriler/albümler, ayrıntılı görüntü)
+- Fotoğraf anahtarı kalıcılığını doğrulamak
+- Gruplama eşiklerini ve bütçeyi gerçek arşivle gözden geçirmek
+- Fotoğraf sayfası bilgi panelinden tarih okumak (yalnız ayrıntı adayları için, gözlenen öğelerle)
+- Mac'te süre/bellek ölçümü
 
-## Aşama 3 — öneri ve düzenleme (kural tabanlı akış hazır)
-- [x] En fazla üç, fotoğraf kümeleri ayrık öneri; yetersiz seti tek kareye indirme.
-- [x] Beğeni/sabitleme, değiştirme/sıralama, merkez kırpma, JPEG ZIP.
-- [x] Yeni tur / aynı tur devam ayrımı, yerel tercihi sıfırlama.
-- [ ] Bir defalık kişi seçimi ve izin verilen yüz grubuna göre daha çok “ben”.
-- [ ] Beğenilen tekil fotoğraflardan genellenen tercih öğrenmesi; şimdiki geri bildirim tekil önceliktir.
-- [ ] Serbest kırpma alanı, özgün dosya indirme doğrulaması, farklı tarza ait sabitleri taşıma politikası.
+## Aşama 3 — Kişiselleştirme
+- Beğenilerden yerel zevk modeli (özellik vektörü üzerinde basit, açıklanabilir ağırlıklar)
+- “Başka tarz dene” için daha belirgin stil profilleri
+- Rastgele sete karşı kör karşılaştırmalı küçük kullanıcı değerlendirmesi
 
-## Aşama 4 — ölçüm ve dağıtım (otomatik altyapı hazır)
-- [x] Kalıcı SQLite işler, iptal/devam, LRU önbellek, güvenli yerel servis.
-- [x] Testler, commit'e bağlı CI raporu, wheel üretimi, kullanım belgesi.
-- [ ] Canlı ilk öneri süresi, tüm tarayıcı trafiği, CPU/bellek ve gerçek kullanıcı kabul ölçümü.
-- [ ] Windows/macOS/Linux üzerinde masaüstü kurulum doğrulaması.
-- [ ] APK: ancak gönderi bulma yaklaşımı kullanıcı değerlendirmesinde işe yaradıktan sonra.
+## Aşama 4 — Android
+- Aynı motorun Android APK olarak paketlenmesi veya telefondan yerel ağ yerine cihaz üzerinde çalışan sürüm
+- Telefon galerisi ve Google Fotoğraflar erişiminin Android tarafında yeniden değerlendirilmesi
+
+Her aşamada değişmez şartlar geçerlidir: uzak yapay zekâ yok, kaynak fotoğraflara dokunmak yok, otomatik paylaşım yok, kanıtlanamayan iddia yok.

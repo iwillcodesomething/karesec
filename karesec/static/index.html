@@ -1,9 +1,109 @@
-<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="token" content="__TOKEN__"><title>KareSeç</title><link rel="stylesheet" href="/static/style.css"><script defer src="/static/app.js"></script></head><body>
-<header><b>KareSeç</b><span>Arşivinden bir gönderi çıkar.</span></header><main>
-<section class="hero"><small>YEREL • ÖZEL • SENİN SEÇİMİN</small><h1>Bir sonraki gönderini bul.</h1><p>Fotoğrafları tek tek seçmeden, sınırlı bir aday grubundan öneriler hazırla.</p>
-<div class="connection"><button id="connect">Google hesabını bağla</button><span id="connection">Bağlantı bekleniyor</span></div>
-<form id="search"><div class="fields"><label>Tarz<select name="style"><option value="auto">Bana gönderi bul</option><option value="dump">Karışık dump</option><option value="trip">Gezi / aynı olay</option><option value="single">Tek güçlü fotoğraf</option></select></label><label>Konu (isteğe bağlı)<input name="query" placeholder="Örneğin: sahil"></label><label>Başlangıç<input name="start" type="date"></label><label>Bitiş<input name="end" type="date"></label></div><button class="primary">Bana gönderi bul →</button></form>
-<p class="note">Deneysel prototip. Analiz bu bilgisayarda çalışır; öğrenilmiş görsel model yoktur. Tarih doğrulanamayan kareler tarihli aramalara alınmaz. Google arayüzüyle canlı hesap testi bekliyor.</p></section>
-<p id="error" role="alert"></p><section id="progress" aria-live="polite"></section><section id="results"></section>
-<footer><button id="reset">Tercihlerimi sıfırla</button><p>Kaynak fotoğraflar değişmez. Instagram’a otomatik paylaşım yapılmaz. Dışa aktarma, tarayıcıda erişilebilen ayrıntılı görüntüyü kullanır; özgün dosya çözünürlüğü garanti edilmez.</p></footer>
-</main></body></html>
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="token" content="__TOKEN__">
+<title>KareSeç</title>
+<link rel="stylesheet" href="/static/style.css">
+<script defer src="/static/app.js"></script>
+</head>
+<body>
+<header>
+  <b>KareSeç</b>
+  <span id="connection" class="pill">Bağlantı bekleniyor</span>
+</header>
+<main>
+  <div id="demo" class="banner" hidden>Deneme modu: fotoğraflar Google Fotoğraflar'dan değil, seçtiğiniz yerel klasörden geliyor.</div>
+
+  <section class="hero">
+    <h1>Bir sonraki gönderini bul.</h1>
+    <p>Fotoğraf seçmen gerekmiyor. KareSeç arşivinden sınırlı sayıda kareye bakar, benzerleri ayıklar ve en fazla üç gönderi önerir.</p>
+    <div class="connect-row">
+      <button id="connect">Google hesabını bağla</button>
+      <span id="connection-text" class="muted">Açılan KareSeç tarayıcısında Google'a kendiniz giriş yapın. Parola veya çerez istenmez.</span>
+    </div>
+    <form id="search">
+      <button class="primary" type="submit">Bana gönderi bul</button>
+      <details>
+        <summary>İsteğe bağlı: tarz, konu, tarih</summary>
+        <div class="fields">
+          <label>Tarz
+            <select name="style">
+              <option value="auto">Bana uygun olanı seç</option>
+              <option value="dump">Karışık dump</option>
+              <option value="trip">Gezi / aynı olay</option>
+              <option value="single">Tek güçlü fotoğraf</option>
+              <option value="me">Benim olduğum kareler</option>
+            </select>
+          </label>
+          <label>Konu (Google Fotoğraflar araması)<input name="query" maxlength="200" placeholder="Örneğin: sahil"></label>
+          <label>Başlangıç<input name="start" type="date"></label>
+          <label>Bitiş<input name="end" type="date"></label>
+        </div>
+      </details>
+    </form>
+  </section>
+
+  <p id="error" role="alert"></p>
+
+  <section id="progress" aria-live="polite" hidden>
+    <ol class="steps">
+      <li data-step="1">Adaylar bulunuyor</li>
+      <li data-step="2">Benzerler gruplanıyor</li>
+      <li data-step="3">Gönderi hazırlanıyor</li>
+    </ol>
+    <p id="phase" class="muted"></p>
+    <p id="counts" class="muted"></p>
+    <div class="row">
+      <button id="cancel" class="ghost">Durdur</button>
+      <button id="resume" class="ghost" hidden>Kesilen işlemi sürdür</button>
+    </div>
+  </section>
+
+  <section id="results"></section>
+
+  <section id="steer" hidden>
+    <h2>Yönlendir</h2>
+    <div class="row wrap">
+      <button data-steer="continue">Aramaya devam et</button>
+      <button data-steer="older">Daha eski tarihlerden bul</button>
+      <button data-steer="me">Daha çok benim olduğum kareler</button>
+      <button data-steer="style">Başka tarz dene</button>
+    </div>
+    <p class="muted small">Yeni turda daha önce incelenen kareler yeniden indirilmez.</p>
+  </section>
+
+  <section class="settings">
+    <h2>Ayarlar</h2>
+    <div class="setting">
+      <div><b>“Ben” kaynağı</b><p id="person" class="muted small"></p></div>
+      <div class="row wrap">
+        <button id="person-set" class="ghost">Açık kişi sayfasını “Ben” olarak kaydet</button>
+        <button id="person-clear" class="ghost">Kaldır</button>
+      </div>
+    </div>
+    <div class="setting">
+      <div><b>Yerel görsel modeller</b><p id="models" class="muted small"></p></div>
+      <button id="models-install" class="ghost">Modelleri indir (yaklaşık 14 MB)</button>
+    </div>
+    <div class="setting">
+      <div><b>Bağlantı tanısı</b><p class="muted small">Google Fotoğraflar sayfa yapısını yalnızca sayılarla ölçer; fotoğraf, isim veya bağlantı kaydetmez. Sonuç bu bilgisayarda bir dosyaya yazılır.</p><p id="probe" class="muted small"></p></div>
+      <button id="probe-run" class="ghost">Tanıyı çalıştır</button>
+    </div>
+    <div class="setting">
+      <div><b>Önbellek</b><p id="cache" class="muted small"></p></div>
+      <button id="cache-clear" class="ghost">Önbelleği temizle</button>
+    </div>
+    <div class="setting">
+      <div><b>Tercihler</b><p class="muted small">Beğeniler, sabitlenen kareler ve “Ben” kaynağı yalnızca bu bilgisayarda tutulur.</p></div>
+      <button id="reset" class="ghost">Tercihlerimi sıfırla</button>
+    </div>
+  </section>
+
+  <footer>
+    <p>Kaynak fotoğraflarınız silinmez, değiştirilmez, taşınmaz. Instagram'a otomatik paylaşım yapılmaz; öneriyi dışa aktarıp kendiniz paylaşırsınız. Dışa aktarma, Google Fotoğraflar sayfasında görülen en büyük görüntüyü kullanır; özgün dosya çözünürlüğü garanti edilmez.</p>
+  </footer>
+</main>
+</body>
+</html>

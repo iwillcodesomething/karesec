@@ -9,3 +9,10 @@ dist/
 *.zip
 .env
 verification.json
+.ci-models/
+models/
+browser-profile/
+probe-*.json
+verification-*.json
+*.onnx
+*.part
