@@ -98,7 +98,9 @@ jobs:
           unzip -l KareSec.apk | grep -E "assets/models/(mnv2|yunet|sface)\.onnx|libopencv_java4\.so"
           [ "$(unzip -l KareSec.apk | grep -cE 'assets/models/(mnv2|yunet|sface)\.onnx')" = 3 ]
           bt=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
-          "$bt/apksigner" verify --print-certs KareSec.apk | grep -E "Signer #1 certificate SHA-256"
+          echo "build-tools: $bt"
+          sig=$("$bt/apksigner" verify --print-certs KareSec.apk 2>&1) || { echo "$sig"; echo "HATA: imza doğrulanamadı"; exit 1; }
+          echo "$sig" | grep -iE "sha-256|signer" | head -3
           "$aapt" dump badging KareSec.apk | grep -E "^package:" | tee badging.txt
           grep -q "versionName='0.6.${{ github.run_number }}'" badging.txt
           ls -l KareSec.apk; sha256sum KareSec.apk | tee KareSec.apk.sha256
