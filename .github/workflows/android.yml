@@ -48,7 +48,8 @@ jobs:
           get yunet.onnx face_detection_yunet/face_detection_yunet_2023mar.onnx 232589 8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4
           get sface.onnx face_recognition_sface/face_recognition_sface_2021dec_int8.onnx 9896933 2b0e941e6f16cc048c20aee0c8e31f569118f65d702914540f7bfdc14048d78a
 
-      # Yayımlanan sürümlerin imza sertifikası (SHA-256, gizli değildir). Telefondaki uygulama yalnız aynı
+      # Yayımlanan sürümlerin imza sertifikası (SHA-256, gizli değildir). 20 Aralık 2026'dan beri anahtar
+      # depo sırrındadır (KARESEC_KEYSTORE_BASE64); bütün dallar aynı anahtarla imzalar. Telefondaki uygulama yalnız aynı
       # anahtarla imzalanmış sürümle güncellenir; anahtar farklıysa APK derlenir ama sürüm yayımlanmaz.
       # Önbellek dala bağlıdır: ana daldaki derleme bu dalın önbelleğini göremez.
       # İmza anahtarı: varsa depo sırrı; yoksa bu dal için önbellekte saklanan anahtar; o da yoksa yeni anahtar.
@@ -134,7 +135,7 @@ jobs:
           if [ "${KEY_FP:-}" = "$EXPECTED_FP" ]; then echo "PUBLISH=1" >> "$GITHUB_ENV"; echo "Anahtar aynı; sürüm yayımlanacak."
           else echo "PUBLISH=0" >> "$GITHUB_ENV"; echo "::warning::İmza anahtarı yayımlanan sürümlerinkinden farklı; telefondaki uygulamanın üstüne kurulamaz. Sürüm yayımlanmadı (depo sırrı KARESEC_KEYSTORE_BASE64 eklenirse çözülür)."; fi
         env:
-          EXPECTED_FP: D8:92:8E:91:C6:F5:90:C5:64:CB:99:D1:DD:2B:A5:B8:A9:75:99:76:25:AB:3F:50:AA:05:73:09:0E:C2:DB:85
+          EXPECTED_FP: F3:3C:A5:2A:7B:9D:3E:F0:13:57:22:AC:D5:8C:C3:0B:E3:C8:28:5A:8D:BD:B3:68:09:87:E2:EB:AF:1E:12:C0
 
       - name: Release'e koy
         if: ${{ github.event_name != 'pull_request' && env.PUBLISH == '1' }}

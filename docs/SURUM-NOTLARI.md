@@ -1,3 +1,9 @@
+## 0.6 yeni imza anahtarı (20 Aralık 2026)
+
+**Önemli:** Bu sürümden itibaren uygulama yeni bir imza anahtarıyla imzalanıyor. Telefonunda eski bir KareSeç (0.6.25 veya öncesi) kuruluysa önce onu bir kez kaldır, sonra bu APK'yı kur; aksi halde Android "Uygulama yüklenmedi" der. Kaldırınca taranmış kareler ve beğeniler silinir. Sonraki sürümler bu anahtarla imzalanacak ve kaldırmadan üstüne kurulacak.
+
+Kod 0.6.25 ile aynıdır.
+
 ## 0.6 (19 Aralık 2026)
 
 İlk kararlı sürüm. Tüm denetimler (motor testleri, Python testleri, gizlilik denetimi, APK izin denetimi) geçti. Gerçek telefonda henüz denenmedi; deneme adımları docs/TELEFON-TEST-LISTESI.md içinde.
